@@ -42,9 +42,9 @@ const CITY_DIRECTIVES: CityDirectivePreset[] = [
     level: 'red',
     rainfallTag: '38mm • RED CITY WARNING',
     messageEn:
-      'RED WARNING (>30mm/hr): Severe flooding across riverbank & lakeshore zones. All low-lying residents in Cuyab, Riverside, and Landayan must evacuate immediately to designated city shelters.',
+      'RED WARNING (>30mm/hr): Severe flooding across riverbank & lakeshore zones. All low-lying residents in Cuyab, Landayan, San Roque, Santo Niño, Poblacion and riverbank barangays must evacuate immediately to designated city shelters.',
     messageFil:
-      'RED WARNING (>30mm/hr): Malubhang pagbaha sa mga tabing-ilog at tabing-lawa. Lahat ng nasa mababang lugar sa Cuyab, Riverside, at Landayan ay lumikas na agad sa evacuation center.',
+      'RED WARNING (>30mm/hr): Malubhang pagbaha sa mga tabing-ilog at tabing-lawa. Lahat ng nasa mababang lugar sa Cuyab, Landayan, San Roque, Santo Niño, Poblacion at tabing-ilog ay lumikas na agad sa evacuation center.',
   },
   {
     id: 'city-yellow',

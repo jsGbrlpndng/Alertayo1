@@ -2,21 +2,28 @@ import type {
   BarangayOpsState,
   BarangayProfile,
   EmergencyHotline,
+  ManagedLguAccount,
   StaffRole,
   StaffUser,
 } from '../../types/domain';
 import { CITY_EMERGENCY_HOTLINES } from '../seedData';
 import { CUYAB_PROFILE } from './cuyab';
 import { RIVERSIDE_PROFILE } from './riverside';
+import { buildGeneratedProfile } from './generated';
+import { SAN_PEDRO_BARANGAY_SPECS } from './sanPedroCity';
 
 /**
- * Registry of every barangay ALERTAYO fully supports.
- *
- * To onboard another barangay: create `src/data/barangays/<name>.ts` that
- * exports a `BarangayProfile`, then add it to this list. Every portal
- * (resident, tanod, BDRRMC, CDRRMO, admin) picks it up automatically.
+ * Registry of all 27 San Pedro barangays. Cuyab (primary) and Riverside have
+ * hand-made profiles; the other 25 are generated from `sanPedroCity.ts`.
+ * Every portal (resident, tanod, BDRRMC, CDRRMO, admin) picks them up
+ * automatically. Cuyab is always listed first.
  */
-export const BARANGAY_PROFILES: BarangayProfile[] = [CUYAB_PROFILE, RIVERSIDE_PROFILE];
+export const BARANGAY_PROFILES: BarangayProfile[] = [
+  CUYAB_PROFILE,
+  ...[RIVERSIDE_PROFILE, ...SAN_PEDRO_BARANGAY_SPECS.map(buildGeneratedProfile)].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  ),
+];
 
 /** The barangay the system focuses on by default. */
 export const DEFAULT_BARANGAY_ID = CUYAB_PROFILE.id;
@@ -55,7 +62,7 @@ export function buildBarangayStaffUser(
   const p = getBarangayProfile(barangayId);
   if (role === 'tanod') {
     return {
-      id: `usr-tanod-${p.name.toLowerCase()}`,
+      id: `usr-tanod-${p.id.replace(/^brgy-/, '')}`,
       name: p.staff.tanodName,
       email: email?.trim() || `${emailHandle(p.staff.tanodName)}@${p.emailDomain}`,
       role: 'tanod',
@@ -66,7 +73,7 @@ export function buildBarangayStaffUser(
     };
   }
   return {
-    id: `usr-bdrrmc-${p.name.toLowerCase()}`,
+    id: `usr-bdrrmc-${p.id.replace(/^brgy-/, '')}`,
     name: p.staff.adminName,
     email: email?.trim() || `${emailHandle(p.staff.adminName)}@${p.emailDomain}`,
     role: 'barangay_admin',
@@ -115,4 +122,40 @@ export function getPurokFilterList(p: BarangayProfile): string[] {
 export function purokShortName(p: BarangayProfile, code: string): string {
   const opt = p.puroks.find((x) => x.code === code);
   return opt ? opt.label.split(' — ')[0] : code;
+}
+
+/**
+ * Tanod + BDRRMC admin accounts for every generated barangay (all except the
+ * hand-made Cuyab and Riverside, whose accounts are listed in seedData).
+ */
+export function buildGeneratedStaffAccounts(): ManagedLguAccount[] {
+  return BARANGAY_PROFILES.filter((p) => p.id !== CUYAB_PROFILE.id && p.id !== RIVERSIDE_PROFILE.id).flatMap(
+    (p) => {
+      const key = p.id.replace(/^brgy-/, '');
+      return [
+        {
+          id: `acc-${key}-tanod`,
+          name: p.staff.tanodName,
+          email: `${emailHandle(p.staff.tanodName)}@${p.emailDomain}`,
+          role: 'tanod' as const,
+          roleScopeLabel: `Tanod • ${p.shortLabel}`,
+          mobileRoleLabel: `Tanod • ${p.shortLabel}`,
+          barangayId: p.id,
+          status: 'Active' as const,
+          mfaEnabled: true,
+        },
+        {
+          id: `acc-${key}-bdrrmc`,
+          name: p.staff.adminName,
+          email: `${emailHandle(p.staff.adminName)}@${p.emailDomain}`,
+          role: 'barangay_admin' as const,
+          roleScopeLabel: 'Brgy. Admin • MFA',
+          mobileRoleLabel: `Barangay Admin • ${p.name}`,
+          barangayId: p.id,
+          status: 'Active' as const,
+          mfaEnabled: true,
+        },
+      ];
+    },
+  );
 }

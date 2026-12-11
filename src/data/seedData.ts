@@ -2,7 +2,6 @@ import type {
   SmsBlast,
   AuditLogEntry,
   AugmentationRequest,
-  CityBarangayRollup,
   EmergencyHotline,
   GoBagItem,
   ManagedLguAccount,
@@ -145,59 +144,6 @@ export const INITIAL_MANAGED_ACCOUNTS: ManagedLguAccount[] = [
   },
 ];
 
-export const CITY_BARANGAYS: CityBarangayRollup[] = [
-  {
-    id: 'brgy-landayan',
-    lat: 14.3525,
-    lng: 121.0672,
-    name: 'Barangay Landayan',
-    corridor: 'Lakeshore / Urban',
-    alertLevel: 'orange',
-    evacuees: 412,
-    capacity: 620,
-    escalationsLabel: '1 Escalated • Food',
-    mobileSubline: '412 / 620 • 1 Escal',
-    shelterBreakdown: [
-      { name: 'Landayan Elem. School', occupancy: 248, capacity: 360, status: 'open' },
-      { name: 'Landayan Covered Court', occupancy: 164, capacity: 260, status: 'open' },
-    ],
-  },
-  {
-    id: 'brgy-san-antonio',
-    lat: 14.3655,
-    lng: 121.0426,
-    name: 'Barangay San Antonio',
-    corridor: 'Lakeshore / Urban',
-    alertLevel: 'info',
-    evacuees: 136,
-    capacity: 400,
-    escalationsLabel: 'None',
-    mobileSubline: '136 / 400 • Clear',
-    shelterBreakdown: [
-      { name: 'San Antonio Central Gym', occupancy: 136, capacity: 400, status: 'open' },
-    ],
-  },
-  {
-    id: 'brgy-nueva',
-    lat: 14.3619,
-    lng: 121.0566,
-    name: 'Barangay Nueva',
-    corridor: 'Lakeshore / Urban',
-    alertLevel: 'info',
-    evacuees: 0,
-    capacity: 350,
-    escalationsLabel: 'Standby',
-    mobileSubline: '0 / 350 • Standby',
-    shelterBreakdown: [
-      { name: 'Nueva Barangay Gymnasium', occupancy: 0, capacity: 350, status: 'open' },
-    ],
-  },
-];
-
-/** Residents in the other 25 San Pedro barangays registered for SMS alerts (city blasts). */
-export const CITY_OTHER_SMS_SUBSCRIBERS = 34_860;
-export const CITY_OTHER_SMS_PRIORITY = 5_215;
-
 /** Earlier SMS alerts already sent today, so the history isn't empty. */
 export const INITIAL_SMS_BLASTS: SmsBlast[] = [
   {
@@ -229,9 +175,9 @@ export const INITIAL_SMS_BLASTS: SmsBlast[] = [
     scope: 'city',
     barangayId: 'city',
     audienceLabel: 'All 27 barangays',
-    recipients: 45_548,
-    delivered: 45_229,
-    failed: 319,
+    recipients: 98_302,
+    delivered: 97_663,
+    failed: 639,
     text: '[ALERTAYO] SAN PEDRO CDRRMO ORANGE ALERT (27 Brgys): Heavy rain 15-30mm/hr until evening. Riverbank & lakeshore residents: be ready to evacuate.',
     sentAt: '12:20 PM',
     sentBy: 'Gervy Masbate',
@@ -254,18 +200,46 @@ export const INITIAL_AUGMENTATION_REQUESTS: AugmentationRequest[] = [
     createdAtLabel: 'Sent 10m ago',
   },
   {
+    id: 'aug-040',
+    code: 'REQ-040',
+    barangayName: 'Brgy. San Antonio',
+    shelterName: 'Adelina 1 Covered Court',
+    summary: '80 gal Potable Water',
+    itemsDetail: '80 Gallons Potable Drinking Water + 30 Infant & Senior Packs',
+    note: 'Drinking water running out at Adelina 1 Covered Court; creekside families from Holiday Homes still arriving.',
+    status: 'Pending',
+    etaText: '16m ago',
+    slaLabel: 'Requested 16m ago',
+    requestedBy: 'Liza Salazar • Brgy. San Antonio BDRRMC',
+    createdAtLabel: 'Sent 16m ago',
+  },
+  {
     id: 'aug-039',
     code: 'REQ-039',
     barangayName: 'Brgy. Landayan',
-    shelterName: 'Barangay Landayan Evacuation Center',
-    summary: '100 Food Packs',
-    itemsDetail: '100 Family Food Packs + 20 Hygiene Kits',
-    note: 'Dispatched via CDRRMO Relief Truck 02. Will auto-update Landayan inventory on delivery.',
+    shelterName: 'Landayan Elementary School',
+    summary: '100 Food Packs + Rescue Boat',
+    itemsDetail: '100 Family Food Packs + 20 Hygiene Kits + 1 Rescue Boat',
+    note: 'Dispatched via CDRRMO Relief Truck 02 with Rescue 02 boat for the lakeshore puroks.',
     status: 'In Transit',
     etaText: 'ETA 8m',
     slaLabel: 'In Transit • ETA 8m',
-    requestedBy: 'BDRRMC Landayan Desk',
+    requestedBy: 'Maria Cristina Marquez • Brgy. Landayan BDRRMC',
     createdAtLabel: '22m ago',
+  },
+  {
+    id: 'aug-037',
+    code: 'REQ-037',
+    barangayName: 'Brgy. San Roque',
+    shelterName: 'San Roque Elementary School',
+    summary: '60 gal Potable Water',
+    itemsDetail: '60 Gallons Potable Drinking Water + 40 Sleeping Mats',
+    note: 'Approved from the City warehouse; loading on Relief Truck 01.',
+    status: 'Approved',
+    etaText: 'Loading',
+    slaLabel: 'Approved • Loading',
+    requestedBy: 'Shiela Ocampo • Brgy. San Roque BDRRMC',
+    createdAtLabel: '41m ago',
   },
   {
     id: 'aug-035',

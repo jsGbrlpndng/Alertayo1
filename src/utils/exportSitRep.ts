@@ -3,7 +3,6 @@ import type {
   AugmentationRequest,
   BarangayOpsState,
   BarangayProfile,
-  CityBarangayRollup,
 } from '../types/domain';
 
 function csvEscape(value: string | number): string {
@@ -22,11 +21,9 @@ export interface SitRepLiveBarangay {
 export interface SitRepCsvInput {
   /** City-level advisory used for the report header. */
   advisory: Advisory;
-  /** Every fully-supported (live) barangay with its operational state. */
+  /** All 27 barangays with their operational state. */
   liveBarangays: SitRepLiveBarangay[];
   augmentationRequests: AugmentationRequest[];
-  /** Rollups for barangays not yet onboarded to live data. */
-  cityBarangays: CityBarangayRollup[];
 }
 
 const pct = (a: number, b: number) => `${Math.round((a / Math.max(1, b)) * 100)}%`;
@@ -37,7 +34,7 @@ const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((acc, x) => acc + f(
  * Strictly excludes reporter names, phone numbers, photos, and house-level addresses.
  */
 export function buildAnonymizedSitRepCsv(input: SitRepCsvInput): string {
-  const { advisory, liveBarangays, augmentationRequests, cityBarangays } = input;
+  const { advisory, liveBarangays, augmentationRequests } = input;
 
   const live = liveBarangays.map(({ profile, ops }) => {
     const occ = sum(ops.shelters, (s) => s.occupancy);
@@ -47,14 +44,9 @@ export function buildAnonymizedSitRepCsv(input: SitRepCsvInput): string {
     return { profile, ops, occ, cap, activeIncidents, high };
   });
 
-  const cityOcc = sum(live, (b) => b.occ) + sum(cityBarangays, (b) => b.evacuees);
-  const cityCap =
-    sum(live, (b) => b.cap) +
-    sum(
-      cityBarangays.filter((b) => b.evacuees > 0),
-      (b) => b.capacity,
-    );
-  const criticalCount = sum(live, (b) => b.high) + 1; // +1 Brgy. Landayan escalated boat dispatch
+  const cityOcc = sum(live, (b) => b.occ);
+  const cityCap = sum(live, (b) => b.cap);
+  const criticalCount = sum(live, (b) => b.high);
 
   const rows: (string | number)[][] = [
     ['ALERTAYO — SAN PEDRO CITY DRRMO SITUATION REPORT #04'],
@@ -67,7 +59,7 @@ export function buildAnonymizedSitRepCsv(input: SitRepCsvInput): string {
     ['SECTION 1: BARANGAY STATUS ROLLUP (SAN PEDRO, LAGUNA)'],
     ['Barangay', 'Corridor', 'Alert Level', 'Evacuees', 'Capacity', 'Occupancy %', 'Escalations'],
     ...live.map((b) => [
-      `${b.profile.shortLabel} (Live)`,
+      b.profile.shortLabel,
       b.profile.corridor,
       b.ops.advisory.level.toUpperCase(),
       b.occ,
@@ -75,17 +67,8 @@ export function buildAnonymizedSitRepCsv(input: SitRepCsvInput): string {
       pct(b.occ, b.cap),
       `${b.high} High`,
     ]),
-    ...cityBarangays.map((b) => [
-      b.name,
-      b.corridor,
-      b.alertLevel.toUpperCase(),
-      b.evacuees,
-      b.capacity,
-      pct(b.evacuees, b.capacity),
-      b.escalationsLabel,
-    ]),
     [],
-    ['SECTION 2: LIVE BARANGAY SHELTER CAPACITIES'],
+    ['SECTION 2: EVACUATION CENTER CAPACITIES'],
     ['Barangay', 'Shelter Name', 'Status', 'Occupancy', 'Capacity', 'Families', 'Occupancy %'],
     ...live.flatMap((b) =>
       b.ops.shelters.map((s) => [

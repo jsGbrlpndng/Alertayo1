@@ -18,7 +18,6 @@ import { ResponderShell } from '../../components/layout/ResponderShell';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 import { useActiveBarangay } from '../../hooks/useActiveBarangay';
 import { BARANGAY_PROFILES } from '../../data/barangays';
-import { CITY_BARANGAYS } from '../../data/seedData';
 import type { AuditLogEntry, ManagedLguAccount, Shelter, StaffRole } from '../../types/domain';
 import { buildAuditLogCsv, triggerAuditCsvDownload } from '../../utils/exportAuditCsv';
 import { AUDIT_ACTION_LABELS } from '../../utils/auditLabels';
@@ -118,6 +117,8 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
 
   /* 14A Account Modal State */
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [accountQuery, setAccountQuery] = useState('');
+  const [accountScope, setAccountScope] = useState<string>('all');
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newRole, setNewRole] = useState<StaffRole>('tanod');
@@ -157,6 +158,12 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
   }, [auditLogs, auditFilter, auditQuery]);
 
   const activeUsersCount = managedAccounts.filter((a) => a.status === 'Active').length;
+  const filteredAccounts = managedAccounts.filter((a) => {
+    if (accountScope === 'city' && a.barangayId.startsWith('brgy-')) return false;
+    if (accountScope !== 'all' && accountScope !== 'city' && a.barangayId !== accountScope) return false;
+    const q = accountQuery.trim().toLowerCase();
+    return !q || `${a.name} ${a.email} ${a.roleScopeLabel} ${a.mobileRoleLabel}`.toLowerCase().includes(q);
+  });
   const mfaUsersCount = managedAccounts.filter((a) => a.status === 'Active' && a.mfaEnabled).length;
 
   const openEditAccount = (acc: ManagedLguAccount) => {
@@ -312,6 +319,33 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
               </button>
             </div>
 
+            {/* Search + barangay filter (58 accounts across 27 barangays) */}
+            <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+              <input
+                type="search"
+                value={accountQuery}
+                onChange={(e) => setAccountQuery(e.target.value)}
+                placeholder={isFil ? 'Hanapin ang pangalan o email…' : 'Search name or email…'}
+                aria-label="Search accounts"
+                className="h-[42px] flex-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] px-4 text-[12.5px] text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30"
+              />
+              <select
+                value={accountScope}
+                onChange={(e) => setAccountScope(e.target.value)}
+                aria-label="Filter by barangay"
+                className="h-[42px] rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] px-4 text-[12.5px] font-medium text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30 sm:w-[230px]"
+              >
+                <option value="all">{isFil ? 'Lahat ng account' : `All accounts (${managedAccounts.length})`}</option>
+                <option value="city">{isFil ? 'City (CDRRMO / Admin)' : 'City staff (CDRRMO / Admin)'}</option>
+                {BARANGAY_PROFILES.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.shortLabel}
+                    {p.coverage === 'primary' ? ' (Primary)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {/* Desktop Table Column Header */}
             <div className="mt-5 hidden grid-cols-[1.55fr_1.15fr_0.75fr_0.65fr] items-center rounded-[10px] bg-[var(--color-surface-subtle)] px-5 py-2.5 text-[10px] font-bold tracking-wider text-[var(--color-text-muted)] uppercase lg:grid">
               <span>OFFICER NAME &amp; EMAIL</span>
@@ -321,8 +355,13 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
             </div>
 
             {/* Account Rows (Responsive Mobile Cards -> Desktop Table Rows) */}
-            <div className="mt-4 space-y-3.5">
-              {managedAccounts.map((acc) => {
+            <div className="mt-4 max-h-[720px] space-y-3.5 overflow-y-auto pr-1">
+              {filteredAccounts.length === 0 && (
+                <p className="py-6 text-center text-[12.5px] text-[var(--color-text-muted)]">
+                  {isFil ? 'Walang tugmang account.' : 'No matching accounts.'}
+                </p>
+              )}
+              {filteredAccounts.map((acc) => {
                 const isActive = acc.status === 'Active';
                 const statusColor = !isActive
                   ? 'text-[var(--color-danger-ink)]'
@@ -807,33 +846,24 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                     Barangays in ALERTAYO
                   </h2>
                   <p className="text-[11.5px] text-[var(--color-text-muted)]">
-                    San Pedro, Laguna &bull; each barangay&rsquo;s data is kept separate
+                    All 27 barangays of San Pedro, Laguna &bull; each barangay&rsquo;s data is kept separate
                   </p>
                 </div>
               </div>
 
-              <div className="mt-4 space-y-2.5">
+              <div className="mt-4 max-h-[460px] space-y-2.5 overflow-y-auto pr-1">
                 {[
                   ...BARANGAY_PROFILES.map((p) => ({
-                    name: `${p.shortLabel} (${p.coverage === 'primary' ? 'Primary • Live' : 'Live'})`,
+                    name: `${p.shortLabel}${p.coverage === 'primary' ? ' (Primary)' : ''}`,
                     meta: `${(p.id === barangay.id ? shelters : p.seed.shelters).length} Shelters • ${
                       (p.id === barangay.id ? safeRoutes : p.seed.safeRoutes).length
                     } Safe Routes • ${p.puroks.length} ${p.puroks[0]?.label.startsWith('Zone') ? 'Zones' : 'Puroks'}`,
                     badge: p.coverage === 'primary' ? 'PRIMARY' : 'LIVE',
-                    tone: 'bg-[var(--color-success-soft)] text-[var(--color-success)]',
+                    tone:
+                      p.coverage === 'primary'
+                        ? 'bg-[var(--color-info-soft)] text-[#1d4ed8] dark:text-[#60a5fa]'
+                        : 'bg-[var(--color-success-soft)] text-[var(--color-success)]',
                   })),
-                  {
-                    name: CITY_BARANGAYS.map((b) => b.name.replace(/^Barangay /, '')).join(', ').replace(/, ([^,]*)$/, ' & $1'),
-                    meta: 'Included in city totals for CDRRMO',
-                    badge: 'CITY VIEW',
-                    tone: 'bg-[var(--color-info-soft)] text-[#1d4ed8] dark:text-[#60a5fa]',
-                  },
-                  {
-                    name: `${27 - BARANGAY_PROFILES.length - CITY_BARANGAYS.length} More San Pedro Barangays`,
-                    meta: 'Ready to be added',
-                    badge: 'NOT YET ADDED',
-                    tone: 'bg-[#f5f3ff] text-[#6d28d9] dark:bg-[#7c3aed]/20 dark:text-[#c4b5fd]',
-                  },
                 ].map((row) => (
                   <div
                     key={row.name}
@@ -854,6 +884,8 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                     </span>
                   </div>
                 ))}
+              </div>
+              <div>
                 <button
                   type="button"
                   onClick={resetDemoState}

@@ -250,26 +250,6 @@ export interface AugmentationRequest {
   createdAtLabel: string;
 }
 
-export interface CityBarangayRollup {
-  id: string;
-  name: string;
-  corridor: string;
-  lat?: number;
-  lng?: number;
-  isLivePilot?: boolean;
-  alertLevel: 'orange' | 'yellow' | 'red' | 'info';
-  evacuees: number;
-  capacity: number;
-  escalationsLabel: string;
-  mobileSubline: string;
-  shelterBreakdown?: {
-    name: string;
-    occupancy: number;
-    capacity: number;
-    status: ShelterStatus;
-  }[];
-}
-
 export interface ResponseTeam {
   id: string;
   name: string;

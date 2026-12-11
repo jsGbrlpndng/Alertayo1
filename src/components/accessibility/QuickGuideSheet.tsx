@@ -161,12 +161,12 @@ function getGuideForPath(pathname: string): GuideContent {
       titleEn: 'San Pedro CDRRMO City Operations Guide',
       titleFil: 'Gabay sa San Pedro CDRRMO Operations',
       stepsEn: [
-        'Use "City Hub" to monitor evacuees across all 27 barangays — tap a "(Live)" barangay such as Brgy. Cuyab or Brgy. Riverside to inspect live shelter bars.',
+        'Use "City Hub" to monitor evacuees across all 27 barangays — the most urgent are listed first. Tap any barangay (Cuyab is pinned at the top) to see its shelters.',
         'Use "Requests" to Approve → Dispatch → Mark Delivered for barangay supply requests (like water trucks).',
         'Use "City Advisories" to broadcast citywide warnings, "SitRep Export" to download or print reports with personal details removed, and "Map" for the 27-barangay city overview.',
       ],
       stepsFil: [
-        'Sa "City Hub", makikita ang kabuuang bilang ng lumikas sa 27 barangay — pindutin ang barangay na may "(Live)" gaya ng Brgy. Cuyab o Brgy. Riverside para makita ang bawat shelter.',
+        'Sa "City Hub", makikita ang kabuuang bilang ng lumikas sa 27 barangay — nauuna ang pinakaapektado. Pindutin ang anumang barangay (nasa itaas ang Cuyab) para makita ang bawat shelter.',
         'Sa "Requests", pindutin ang Aprubahan → Ipadala → Naihatid para sa mga hiling na tubig at pagkain ng barangay.',
         'Gamitin ang "Advisories" para sa abiso sa buong lungsod, "SitRep" para sa opisyal na ulat (walang personal na info), at "Mapa" para sa buong San Pedro.',
       ],

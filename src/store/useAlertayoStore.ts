@@ -18,6 +18,7 @@ import {
   createSeedOpsState,
   getBarangayProfile,
   isSupportedBarangay,
+  buildGeneratedStaffAccounts,
 } from '../data/barangays';
 import type {
   SmsBlast,
@@ -58,7 +59,7 @@ const QUEUE_STORE = 'offline_reports';
 const GOBAG_KEY = 'alertayo_gobag_v1';
 const PREFS_KEY = 'alertayo_prefs_v1';
 const STAFF_KEY = 'alertayo_staff_v3';
-const OPS_STATE_KEY = 'alertayo_ops_state_v8';
+const OPS_STATE_KEY = 'alertayo_ops_state_v9';
 const ACTIVE_BRGY_KEY = 'alertayo_active_barangay_v1';
 
 /** Initial demo offline queue (device-level, belongs to the default barangay). */
@@ -106,15 +107,27 @@ export function getAllOpsSlices(s: {
   return all;
 }
 
-function maxTrackingSeq(slices: Record<string, BarangayOpsState>): number {
-  let max = 106;
-  for (const slice of Object.values(slices)) {
-    for (const inc of slice.incidents) {
-      const m = inc.trackingCode.match(/ALR-2026-(\d+)/);
-      if (m) max = Math.max(max, Number(m[1]));
-    }
-  }
-  return max;
+/**
+ * Hands out tracking codes in each barangay's own range (Riverside 01xx,
+ * Cuyab 02xx, Landayan 09xx, …) and never reuses a code anywhere in the city.
+ */
+function makeTrackingCodeAllocator(slices: Record<string, BarangayOpsState>) {
+  const taken = new Set(Object.values(slices).flatMap((sl) => sl.incidents.map((i) => i.trackingCode)));
+  const next = new Map<string, number>();
+  const seqOf = (code: string) => Number(code.match(/ALR-2026-(\d+)/)?.[1] ?? 0);
+  return (barangayId: string): { code: string; seq: number } => {
+    let seq =
+      next.get(barangayId) ??
+      Math.max(0, ...(slices[barangayId]?.incidents ?? []).map((i) => seqOf(i.trackingCode)));
+    let code: string;
+    do {
+      seq += 1;
+      code = `ALR-2026-${String(seq).padStart(4, '0')}`;
+    } while (taken.has(code));
+    taken.add(code);
+    next.set(barangayId, seq);
+    return { code, seq };
+  };
 }
 
 function loadActiveBarangayId(): string {
@@ -492,7 +505,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
   ...initialActiveSlice,
   offlineQueue: INITIAL_OFFLINE_QUEUE,
   augmentationRequests: initialOps.augmentationRequests ?? INITIAL_AUGMENTATION_REQUESTS,
-  managedAccounts: initialOps.managedAccounts ?? INITIAL_MANAGED_ACCOUNTS,
+  managedAccounts: initialOps.managedAccounts ?? [...INITIAL_MANAGED_ACCOUNTS, ...buildGeneratedStaffAccounts()],
   auditLogs: initialOps.auditLogs ?? INITIAL_AUDIT_LOGS,
   smsBlasts: initialOps.smsBlasts ?? INITIAL_SMS_BLASTS,
   goBag: loadGoBag(),
@@ -648,8 +661,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       return { mode: 'offline', code: localCode };
     }
 
-    const maxSeq = maxTrackingSeq(getAllOpsSlices(get()));
-    const trackingCode = `ALR-2026-${String(maxSeq + 1).padStart(4, '0')}`;
+    const trackingCode = makeTrackingCodeAllocator(getAllOpsSlices(get()))(get().activeBarangayId).code;
 
     const newRecord: IncidentRecord = {
       id: `inc-${Date.now()}`,
@@ -754,7 +766,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
     if (offlineQueue.length === 0) return [];
 
     const timeLabel = nowTimeLabel();
-    let seq = maxTrackingSeq(getAllOpsSlices(get()));
+    const allocateCode = makeTrackingCodeAllocator(getAllOpsSlices(get()));
 
     const syncedCodes: string[] = [];
     const newRecords: IncidentRecord[] = [];
@@ -763,10 +775,9 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
     const newAudits: AuditLogEntry[] = [];
 
     for (const q of offlineQueue) {
-      seq += 1;
-      const trackingCode = `ALR-2026-${String(seq).padStart(4, '0')}`;
-      syncedCodes.push(trackingCode);
       const targetId = isSupportedBarangay(q.barangayId) ? q.barangayId : activeBarangayId;
+      const { code: trackingCode, seq } = allocateCode(targetId);
+      syncedCodes.push(trackingCode);
       const targetProfile = getBarangayProfile(targetId);
       const bucket =
         targetId === activeBarangayId
@@ -1302,8 +1313,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
     const profile = getBarangayProfile(activeBarangayId);
     const actorName = staffUser?.name || profile.staff.tanodName;
     const timeLabel = nowTimeLabel();
-    const maxSeq = maxTrackingSeq(getAllOpsSlices(get()));
-    const trackingCode = `ALR-2026-${String(maxSeq + 1).padStart(4, '0')}`;
+    const trackingCode = makeTrackingCodeAllocator(getAllOpsSlices(get()))(get().activeBarangayId).code;
     const initialStatus: IncidentStatus = payload.preVerify ? 'verified' : 'received';
 
     const record: IncidentRecord = {
@@ -2227,7 +2237,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       ...fresh,
       selectedShelterId: fresh.shelters[0]?.id ?? '',
       augmentationRequests: INITIAL_AUGMENTATION_REQUESTS,
-      managedAccounts: INITIAL_MANAGED_ACCOUNTS,
+      managedAccounts: [...INITIAL_MANAGED_ACCOUNTS, ...buildGeneratedStaffAccounts()],
       auditLogs: INITIAL_AUDIT_LOGS,
       smsBlasts: INITIAL_SMS_BLASTS,
     });

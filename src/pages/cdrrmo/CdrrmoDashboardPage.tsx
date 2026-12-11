@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { ResponderShell } from '../../components/layout/ResponderShell';
 import { LiveBannerCarousel } from '../../components/advisory/LiveBannerCarousel';
-import { CITY_BARANGAYS } from '../../data/seedData';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 import { useLiveBarangaySummaries } from '../../hooks/useActiveBarangay';
 import { getIncidentSpotlight } from '../../utils/incidentSpotlight';
@@ -83,6 +82,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
   const activeTab: 'situation' | 'requests' = defaultTab;
 
   const [expandedBarangayId, setExpandedBarangayId] = useState<string | null>(null);
+  const [showAllBrgys, setShowAllBrgys] = useState(false);
   const [reqFilter, setReqFilter] = useState<
     'All' | 'Pending' | 'Approved' | 'In Transit' | 'Delivered'
   >('All');
@@ -97,27 +97,39 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
     navigate(next === 'requests' ? '/cdrrmo/requests' : '/cdrrmo/dashboard');
   };
 
-  /* Live Aggregated City KPIs (all live barangays + San Pedro City rollups) */
+  /* City KPIs — summed across all 27 San Pedro barangays */
   const sumOf = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((acc, x) => acc + f(x), 0);
-  const liveOcc = sumOf(liveBarangays, (b) => b.evacuees);
-  const liveCap = sumOf(liveBarangays, (b) => b.capacity);
-
-  const cityOtherOcc = CITY_BARANGAYS.reduce((sum, b) => sum + b.evacuees, 0);
-  const cityOtherActiveCap = CITY_BARANGAYS.filter((b) => b.evacuees > 0).reduce(
-    (sum, b) => sum + b.capacity,
-    0,
-  );
-  const totalCityEvacuees = liveOcc + cityOtherOcc;
-  const totalCityCap = liveCap + cityOtherActiveCap;
+  const totalCityEvacuees = sumOf(liveBarangays, (b) => b.evacuees);
+  const totalCityCap = sumOf(liveBarangays, (b) => b.capacity);
   const cityEvacPct = Math.round((totalCityEvacuees / Math.max(1, totalCityCap)) * 100);
 
-  const liveCriticalCount = sumOf(liveBarangays, (b) => b.criticalIncidents);
-  const escalatedCriticalCount = liveCriticalCount + 1; // +1 Landayan boat dispatch
-  /* Most urgent unverified report per live barangay (primary barangay first). */
-  const escalatedLive = liveBarangays.flatMap((b) => {
-    const c = getIncidentSpotlight(b.ops.incidents).critical;
-    return c ? [{ barangay: b.profile, incident: c }] : [];
+  const escalatedCriticalCount = sumOf(liveBarangays, (b) => b.criticalIncidents);
+  /* Most urgent unverified report per barangay: worst alert level first, then longest waiting. */
+  const LEVEL_RANK: Record<string, number> = { red: 0, orange: 1, yellow: 2, info: 3, normal: 4 };
+  const escalatedLive = liveBarangays
+    .flatMap((b) => {
+      const c = getIncidentSpotlight(b.ops.incidents).critical;
+      return c ? [{ barangay: b.profile, level: b.ops.advisory.level, incident: c }] : [];
+    })
+    .sort(
+      (x, y) =>
+        Number(y.barangay.coverage === 'primary') - Number(x.barangay.coverage === 'primary') ||
+        LEVEL_RANK[x.level] - LEVEL_RANK[y.level] ||
+        (y.incident.ageMinutes ?? 0) - (x.incident.ageMinutes ?? 0),
+    );
+  const escalatedShown = escalatedLive.slice(0, 4);
+  const escalatedMore = escalatedLive.length - escalatedShown.length;
+
+  /* Barangay list: primary first, then by alert level and how full shelters are. */
+  const rankedBarangays = [...liveBarangays].sort((x, y) => {
+    if (x.profile.coverage === 'primary') return -1;
+    if (y.profile.coverage === 'primary') return 1;
+    const lv = LEVEL_RANK[x.ops.advisory.level] - LEVEL_RANK[y.ops.advisory.level];
+    return lv !== 0 ? lv : y.occupancyPct - x.occupancyPct;
   });
+  const visibleBarangays = showAllBrgys ? rankedBarangays : rankedBarangays.slice(0, 6);
+  const rowBorder = (lvl: string) =>
+    lvl === 'red' ? 'border-[#b91c1c]' : lvl === 'orange' ? 'border-[#b45309]' : 'border-[var(--color-border-subtle)]';
 
   const openAugRequests = augmentationRequests.filter((r) => r.status !== 'Delivered');
   const filteredAugRequests =
@@ -133,16 +145,13 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
   };
   const waterCriticalCount = liveBarangays.filter((b) => b.waterCritical).length;
 
-  const liveImpassableCount = sumOf(liveBarangays, (b) => b.impassableRoutes);
-  const cityClosedRoads = liveImpassableCount + 2; // +2 city lakeshore flooded roads
-  const cityPassableRoads =
-    14 + sumOf(liveBarangays, (b) => b.ops.safeRoutes.filter((r) => r.status === 'passable').length) - 1;
-
-  const liveOpenShelters = sumOf(liveBarangays, (b) => b.openShelters);
-  const totalOpenShelters = liveOpenShelters + 3; // + open centers in Landayan / San Antonio / Nueva
-  const totalShelterCount =
-    sumOf(liveBarangays, (b) => b.ops.shelters.length) +
-    sumOf(CITY_BARANGAYS, (b) => b.shelterBreakdown?.length ?? 0);
+  const cityClosedRoads = sumOf(liveBarangays, (b) => b.impassableRoutes);
+  const cityPassableRoads = sumOf(
+    liveBarangays,
+    (b) => b.ops.safeRoutes.filter((r) => r.status === 'passable').length,
+  );
+  const totalOpenShelters = sumOf(liveBarangays, (b) => b.openShelters);
+  const totalShelterCount = sumOf(liveBarangays, (b) => b.ops.shelters.length);
 
   const primaryReq = filteredAugRequests[0];
   const secondaryReqs = filteredAugRequests.slice(1);
@@ -152,7 +161,6 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
       advisory,
       liveBarangays,
       augmentationRequests,
-      cityBarangays: CITY_BARANGAYS,
     });
     triggerSitRepCsvDownload(csv);
     recordSitRepExport('CSV');
@@ -242,7 +250,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
 
         <section className="mt-6">
           <h2 className="text-sm font-bold uppercase tracking-wide">
-            Barangay Status Rollup (Live + City)
+            Barangay Status (All 27 Barangays)
           </h2>
           <table className="mt-2 w-full border-collapse text-left text-xs">
             <thead>
@@ -254,9 +262,9 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
               </tr>
             </thead>
             <tbody>
-              {liveBarangays.map((lb) => (
+              {rankedBarangays.map((lb) => (
                 <tr key={lb.profile.id} className="border-b border-slate-200">
-                  <td className="py-1.5 font-semibold">{lb.profile.shortLabel} (Live)</td>
+                  <td className="py-1.5 font-semibold">{lb.profile.shortLabel}</td>
                   <td className="py-1.5">{getAlertLabel(lb.ops.advisory.level)}</td>
                   <td className="py-1.5">
                     {lb.evacuees} / {lb.capacity} ({lb.occupancyPct}%)
@@ -265,17 +273,6 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                     {lb.criticalIncidents} Crit •{' '}
                     {lb.waterCritical ? 'Low on Water' : 'Water OK'}
                   </td>
-                </tr>
-              ))}
-              {CITY_BARANGAYS.map((b) => (
-                <tr key={b.id} className="border-b border-slate-200">
-                  <td className="py-1.5">{b.name}</td>
-                  <td className="py-1.5">{getAlertLabel(b.alertLevel)}</td>
-                  <td className="py-1.5">
-                    {b.evacuees} / {b.capacity} (
-                    {Math.round((b.evacuees / Math.max(1, b.capacity)) * 100)}%)
-                  </td>
-                  <td className="py-1.5">{b.escalationsLabel}</td>
                 </tr>
               ))}
             </tbody>
@@ -442,7 +439,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                   </button>
                 </div>
 
-                {/* Barangay Status Rollup Card — ALL 5 rows clickable & expandable (UI-05) */}
+                {/* Barangay Status Rollup Card — all 27 barangays, most urgent first */}
                 <section className="liquid-glass-card mt-4 rounded-[28px] p-5">
                   <div className="flex items-baseline justify-between gap-2">
                     <h1 className="font-display text-[16px] font-semibold text-[var(--color-text-primary)]">
@@ -454,9 +451,9 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                   </div>
 
                   <div className="mt-3.5 space-y-2">
-                    {/* Live barangays (primary first) — interactive telemetry drill-down */}
-                    {liveBarangays.map((lb) => (
-                    <div key={lb.profile.id} className="overflow-hidden rounded-[14px] border border-[#b45309] bg-[var(--color-surface-subtle)]">
+                    {/* Primary barangay first, then by alert level */}
+                    {visibleBarangays.map((lb) => (
+                    <div key={lb.profile.id} className={`overflow-hidden rounded-[14px] border ${rowBorder(lb.ops.advisory.level)} bg-[var(--color-surface-subtle)]`}>
                       <button
                         type="button"
                         onClick={() => toggleBarangayExpand(lb.profile.id)}
@@ -464,7 +461,10 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 font-display text-[12.5px] font-semibold text-[var(--color-text-primary)]">
-                            <span>{lb.profile.shortLabel} (Live)</span>
+                            <span>
+                              {lb.profile.shortLabel}
+                              {lb.profile.coverage === 'primary' ? ' (Primary)' : ''}
+                            </span>
                             <ChevronDown
                               className={`h-3.5 w-3.5 text-[var(--color-text-muted)] transition-transform duration-200 ${
                                 expandedBarangayId === lb.profile.id ? 'rotate-180' : ''
@@ -517,77 +517,14 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                       </AnimatePresence>
                     </div>
                     ))}
-
-                    {CITY_BARANGAYS.map((brgy) => {
-                      const isExpanded = expandedBarangayId === brgy.id;
-                      return (
-                        <div
-                          key={brgy.id}
-                          className="overflow-hidden rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)]"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => toggleBarangayExpand(brgy.id)}
-                            className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left"
-                          >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 truncate font-display text-[12.5px] font-semibold text-[var(--color-text-primary)]">
-                                <span className="truncate">
-                                  {brgy.name.replace('Barangay ', 'Brgy. ')}
-                                </span>
-                                <ChevronDown
-                                  className={`h-3.5 w-3.5 shrink-0 text-[var(--color-text-muted)] transition-transform duration-200 ${
-                                    isExpanded ? 'rotate-180' : ''
-                                  }`}
-                                />
-                              </div>
-                              <div className="text-[10.5px] text-[var(--color-text-muted)] tabular-nums">
-                                {brgy.mobileSubline}
-                              </div>
-                            </div>
-                            <span
-                              className={`shrink-0 text-[11px] font-bold ${getAlertColor(brgy.alertLevel)}`}
-                            >
-                              {getAlertLabel(brgy.alertLevel)}
-                            </span>
-                          </button>
-
-                          <AnimatePresence initial={false}>
-                            {isExpanded && brgy.shelterBreakdown && (
-                              <m.div
-                                initial={{ height: 0, opacity: 0 }}
-                                animate={{ height: 'auto', opacity: 1 }}
-                                exit={{ height: 0, opacity: 0 }}
-                                transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-                                className="border-t border-[var(--color-border-subtle)] px-3.5 py-2.5"
-                              >
-                                <div className="space-y-1.5">
-                                  {brgy.shelterBreakdown.map((sh) => {
-                                    const pct = Math.round(
-                                      (sh.occupancy / Math.max(1, sh.capacity)) * 100,
-                                    );
-                                    return (
-                                      <div
-                                        key={sh.name}
-                                        className="flex items-center justify-between gap-2 text-[10.5px]"
-                                      >
-                                        <span className="truncate text-[var(--color-text-secondary)]">
-                                          {sh.name}
-                                        </span>
-                                        <span className="font-semibold text-[var(--color-text-primary)] tabular-nums">
-                                          {sh.occupancy}/{sh.capacity} ({pct}%)
-                                        </span>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </m.div>
-                            )}
-                          </AnimatePresence>
-                        </div>
-                      );
-                    })}
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllBrgys((v) => !v)}
+                    className="btn-tactile mt-3 flex h-[34px] w-full items-center justify-center gap-1.5 rounded-full bg-[var(--color-info-soft)] text-[11.5px] font-semibold text-[#1d4ed8] dark:text-[#60a5fa]"
+                  >
+                    {showAllBrgys ? 'Show fewer' : `Show all ${rankedBarangays.length} barangays`}
+                  </button>
                 </section>
 
                 {/* Live Public Banner Preview (Cards) Carousel on Mobile City Hub (CDRRMO-03) */}
@@ -609,7 +546,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                   </h2>
 
                   <div className="mt-3.5 space-y-3">
-                    {escalatedLive.map(({ barangay: eb, incident: ei }) => (
+                    {escalatedShown.map(({ barangay: eb, incident: ei }) => (
                     <div
                       key={ei.trackingCode}
                       className="flex items-start gap-3 rounded-[16px] border border-[#b91c1c] bg-[var(--color-surface-subtle)] p-3.5"
@@ -628,18 +565,11 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                       </div>
                     </div>
                     ))}
-
-                    <div className="flex items-start gap-3 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-3.5">
-                      <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-[#d97706]" />
-                      <div className="min-w-0">
-                        <div className="truncate font-display text-[12.5px] font-semibold text-[var(--color-text-primary)]">
-                          ALR-2026-0094 • Brgy. Landayan
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
-                          Riverbank Overflow • Boat Dispatch
-                        </div>
-                      </div>
-                    </div>
+                    {escalatedMore > 0 && (
+                      <p className="px-1 text-[11px] font-medium text-[var(--color-text-muted)]">
+                        + {escalatedMore} more barangays with urgent reports waiting
+                      </p>
+                    )}
                   </div>
                 </section>
               </>
@@ -953,11 +883,11 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                       <span>ESCALATIONS</span>
                     </div>
 
-                    {/* Barangay Rows — ALL 5 Clickable & Expandable (UI-05) */}
+                    {/* Barangay Rows — most urgent first, expandable */}
                     <div className="mt-3.5 space-y-3.5">
-                      {/* Live barangays (primary first) — interactive telemetry drill-down */}
-                      {liveBarangays.map((lb) => (
-                      <div key={lb.profile.id} className="overflow-hidden rounded-[18px] border border-[#b45309] bg-[var(--color-surface-subtle)] transition-colors">
+                      {/* Primary barangay first, then by alert level */}
+                      {visibleBarangays.map((lb) => (
+                      <div key={lb.profile.id} className={`overflow-hidden rounded-[18px] border ${rowBorder(lb.ops.advisory.level)} bg-[var(--color-surface-subtle)] transition-colors`}>
                         <button
                           type="button"
                           onClick={() => toggleBarangayExpand(lb.profile.id)}
@@ -965,7 +895,10 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                         >
                           <div>
                             <div className="flex items-center gap-1.5 font-display text-[14px] font-semibold text-[var(--color-text-primary)]">
-                              <span>{lb.profile.shortLabel} (Live)</span>
+                              <span>
+                                {lb.profile.shortLabel}
+                                {lb.profile.coverage === 'primary' ? ' (Primary)' : ''}
+                              </span>
                               <ChevronDown
                                 className={`h-3.5 w-3.5 text-[var(--color-text-muted)] transition-transform duration-200 ${
                                   expandedBarangayId === lb.profile.id ? 'rotate-180' : ''
@@ -1036,96 +969,19 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                         </AnimatePresence>
                       </div>
                       ))}
-
-                      {CITY_BARANGAYS.map((brgy) => {
-                        const pct = Math.round(
-                          (brgy.evacuees / Math.max(1, brgy.capacity)) * 100,
-                        );
-                        const isExpanded = expandedBarangayId === brgy.id;
-                        return (
-                          <div
-                            key={brgy.id}
-                            className="overflow-hidden rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] transition-colors"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => toggleBarangayExpand(brgy.id)}
-                              className="grid w-full grid-cols-[1.55fr_0.85fr_1fr_1.1fr] items-center px-5 py-4 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
-                            >
-                              <div>
-                                <div className="flex items-center gap-1.5 font-display text-[14px] font-semibold text-[var(--color-text-primary)]">
-                                  <span>{brgy.name}</span>
-                                  <ChevronDown
-                                    className={`h-3.5 w-3.5 text-[var(--color-text-muted)] transition-transform duration-200 ${
-                                      isExpanded ? 'rotate-180' : ''
-                                    }`}
-                                  />
-                                </div>
-                                <div className="mt-0.5 text-[11.5px] text-[var(--color-text-muted)]">
-                                  {brgy.corridor}
-                                </div>
-                              </div>
-                              <div
-                                className={`text-[13px] font-bold ${getAlertColor(brgy.alertLevel)}`}
-                              >
-                                {getAlertLabel(brgy.alertLevel)}
-                              </div>
-                              <div className="text-[12.5px] font-medium text-[var(--color-text-primary)] tabular-nums">
-                                {brgy.evacuees} / {brgy.capacity} ({pct}%)
-                              </div>
-                              <div className="text-[11.5px] font-semibold text-[var(--color-text-muted)]">
-                                {brgy.escalationsLabel}
-                              </div>
-                            </button>
-
-                            <AnimatePresence initial={false}>
-                              {isExpanded && brgy.shelterBreakdown && (
-                                <m.div
-                                  initial={{ height: 0, opacity: 0 }}
-                                  animate={{ height: 'auto', opacity: 1 }}
-                                  exit={{ height: 0, opacity: 0 }}
-                                  transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
-                                  className="border-t border-[var(--color-border-subtle)] px-5 py-3.5"
-                                >
-                                  <div className="grid grid-cols-2 gap-3">
-                                    {brgy.shelterBreakdown.map((sh) => {
-                                      const shPct = Math.round(
-                                        (sh.occupancy / Math.max(1, sh.capacity)) * 100,
-                                      );
-                                      const barColor =
-                                        shPct >= 95
-                                          ? 'bg-[#dc2626]'
-                                          : shPct >= 80
-                                            ? 'bg-[#d97706]'
-                                            : 'bg-[#15803d]';
-                                      return (
-                                        <div
-                                          key={sh.name}
-                                          className="rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-card)] p-3"
-                                        >
-                                          <div className="truncate text-[11.5px] font-semibold text-[var(--color-text-primary)]">
-                                            {sh.name}
-                                          </div>
-                                          <div className="mt-1 text-[11px] text-[var(--color-text-muted)] tabular-nums">
-                                            {sh.occupancy} / {sh.capacity} ({shPct}%)
-                                          </div>
-                                          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/8 dark:bg-white/10">
-                                            <div
-                                              className={`h-full rounded-full ${barColor}`}
-                                              style={{ width: `${shPct}%` }}
-                                            />
-                                          </div>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                </m.div>
-                              )}
-                            </AnimatePresence>
-                          </div>
-                        );
-                      })}
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllBrgys((v) => !v)}
+                      className="btn-tactile mt-4 flex h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[var(--color-info-soft)] text-[12px] font-semibold text-[#1d4ed8] dark:text-[#60a5fa]"
+                    >
+                      <span>
+                        {showAllBrgys
+                          ? 'Show only the 6 most urgent'
+                          : `Show all ${rankedBarangays.length} barangays`}
+                      </span>
+                      <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showAllBrgys ? 'rotate-180' : ''}`} />
+                    </button>
                   </section>
 
                   {/* Right Column: Escalated Incidents + Live Public Banner Preview Carousel (CDRRMO-03) */}
@@ -1136,7 +992,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                       </h2>
 
                       <div className="mt-4 space-y-3.5">
-                        {escalatedLive.map(({ barangay: eb, incident: ei }) => (
+                        {escalatedShown.map(({ barangay: eb, incident: ei }) => (
                         <div
                           key={ei.trackingCode}
                           className="flex items-start gap-3 rounded-[18px] border border-[#b91c1c] bg-[var(--color-surface-subtle)] p-4"
@@ -1155,18 +1011,11 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                           </div>
                         </div>
                         ))}
-
-                        <div className="flex items-start gap-3 rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4">
-                          <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-[#d97706]" />
-                          <div className="min-w-0">
-                            <div className="truncate font-display text-[13.5px] font-semibold text-[var(--color-text-primary)]">
-                              ALR-2026-0094 • Brgy. Landayan
-                            </div>
-                            <div className="mt-1 text-[12px] text-[var(--color-text-muted)]">
-                              Riverbank Overflow • Boat Requested
-                            </div>
-                          </div>
-                        </div>
+                        {escalatedMore > 0 && (
+                          <p className="px-1 text-[11px] font-medium text-[var(--color-text-muted)]">
+                            + {escalatedMore} more barangays with urgent reports waiting
+                          </p>
+                        )}
                       </div>
 
                       <button

@@ -9,6 +9,8 @@ export interface CityMapBarangayNode {
   corridor: string;
   lat: number;
   lng: number;
+  /** Barangay outline ([lat, lng] ring) when OpenStreetMap has one. */
+  boundary?: [number, number][];
   alertLevel: AlertLevel | 'info';
   evacuees: number;
   capacity: number;
@@ -35,7 +37,7 @@ const LAKESHORE_CORRIDOR: [number, number][] = [
   [14.3352, 121.0645],
 ];
 
-const SAN_PEDRO_CENTER: [number, number] = [14.3515, 121.046];
+const SAN_PEDRO_CENTER: [number, number] = [14.348, 121.05];
 
 export const SanPedroCityMap: React.FC<SanPedroCityMapProps> = ({
   nodes,
@@ -48,6 +50,7 @@ export const SanPedroCityMap: React.FC<SanPedroCityMapProps> = ({
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const fittedRef = useRef(false);
   const onSelectRef = useRef(onSelectNode);
   onSelectRef.current = onSelectNode;
 
@@ -58,6 +61,7 @@ export const SanPedroCityMap: React.FC<SanPedroCityMapProps> = ({
       center: SAN_PEDRO_CENTER,
       zoom: 13,
       minZoom: 12,
+      zoomSnap: 0.25,
       maxZoom: 16,
       zoomControl: true,
       attributionControl: true,
@@ -79,6 +83,7 @@ export const SanPedroCityMap: React.FC<SanPedroCityMapProps> = ({
       mapRef.current = null;
       layerGroupRef.current = null;
       tileLayerRef.current = null;
+      fittedRef.current = false;
     };
   }, []);
 
@@ -101,104 +106,125 @@ export const SanPedroCityMap: React.FC<SanPedroCityMapProps> = ({
     ).addTo(map);
   }, [theme]);
 
-  /* Render San Pedro City 5-Barangay Nodes & Lakeshore Hazard Line */
+  /* Render all barangays (outline or circle) + lakeshore watch line */
   useEffect(() => {
     const map = mapRef.current;
     const group = layerGroupRef.current;
     if (!map || !group) return;
 
     group.clearLayers();
+    const dark = theme === 'dark';
 
     /* Lakeshore flood-watch dashed line */
     L.polyline(LAKESHORE_CORRIDOR, {
-      color: theme === 'dark' ? '#38bdf8' : '#0284c7',
+      color: dark ? '#38bdf8' : '#0284c7',
       weight: 4,
       opacity: 0.72,
       dashArray: '8 8',
-    }).addTo(group);
-
-    /* City boundary soft halo */
-    L.circle(SAN_PEDRO_CENTER, {
-      radius: 2600,
-      color: theme === 'dark' ? 'rgba(96,165,250,0.28)' : 'rgba(29,78,216,0.22)',
-      weight: 1.5,
-      dashArray: '5 6',
-      fillColor: theme === 'dark' ? '#1e3a8a' : '#3b82f6',
-      fillOpacity: theme === 'dark' ? 0.08 : 0.05,
+      interactive: false,
     }).addTo(group);
 
     const bounds = L.latLngBounds([]);
+    const accentOf = (lvl: CityMapBarangayNode['alertLevel']) =>
+      lvl === 'red' ? '#dc2626' : lvl === 'orange' ? '#d97706' : lvl === 'yellow' ? '#ca8a04' : '#15803d';
 
-    nodes.forEach((node) => {
-      bounds.extend([node.lat, node.lng]);
+    /* Areas first (selected drawn last so its outline sits on top). */
+    const ordered = [...nodes].sort((x, y) => Number(x.id === selectedId) - Number(y.id === selectedId));
+    ordered.forEach((node) => {
       const isSelected = node.id === selectedId;
+      const accent = accentOf(node.alertLevel);
       const pct = Math.round((node.evacuees / Math.max(1, node.capacity)) * 100);
-
-      const accent =
-        node.alertLevel === 'red'
-          ? '#dc2626'
-          : node.alertLevel === 'orange'
-            ? '#d97706'
-            : node.alertLevel === 'yellow'
-              ? '#ca8a04'
-              : '#15803d';
-
-      /* Coverage radius halo per barangay */
-      L.circle([node.lat, node.lng], {
-        radius: isSelected ? 540 : 420,
-        color: accent,
-        weight: isSelected ? 2.5 : 1.5,
+      const style: L.PathOptions = {
+        color: isSelected ? (dark ? '#f8fafc' : '#0f172a') : accent,
+        weight: isSelected ? 3 : 1.25,
         fillColor: accent,
-        fillOpacity: isSelected ? 0.22 : 0.12,
-      }).addTo(group);
-
-      const iconHtml = `
-        <div style="
-          display:flex;
-          flex-direction:column;
-          align-items:center;
-          transform:translate(-50%,-50%);
-          pointer-events:auto;
-        ">
-          <div style="
-            display:flex;
-            align-items:center;
-            gap:4px;
-            padding:3.5px 8px;
-            border-radius:999px;
-            background:${isSelected ? accent : theme === 'dark' ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.96)'};
-            color:${isSelected ? '#ffffff' : theme === 'dark' ? '#f8fafc' : '#0f172a'};
-            border:1.75px solid ${accent};
-            box-shadow:0 5px 14px rgba(15,23,42,0.24);
-            font-family:var(--font-display);
-            font-size:10px;
-            font-weight:700;
-            white-space:nowrap;
-          ">
-            <span style="width:6px;height:6px;border-radius:999px;background:${isSelected ? '#ffffff' : accent};display:inline-block;"></span>
-            <span>${node.shortName}</span>
-            <span style="opacity:0.85;font-variant-numeric:tabular-nums;">${pct}%</span>
-          </div>
-        </div>
-      `;
-
-      const marker = L.marker([node.lat, node.lng], {
-        icon: L.divIcon({
-          html: iconHtml,
-          className: '',
-          iconSize: [0, 0],
-        }),
-      });
-
-      marker.on('click', () => {
-        onSelectRef.current(node.id);
-      });
-      marker.addTo(group);
+        fillOpacity: isSelected ? 0.42 : node.alertLevel === 'red' || node.alertLevel === 'orange' ? 0.3 : 0.18,
+      };
+      const area =
+        node.boundary && node.boundary.length > 2
+          ? L.polygon(node.boundary, style)
+          : L.circle([node.lat, node.lng], { ...style, radius: 330 });
+      area.bindTooltip(
+        `<strong>${node.shortName}</strong> · ${node.alertLevel === 'normal' ? 'Normal' : node.alertLevel.toUpperCase()}<br/>${node.evacuees} / ${node.capacity} evacuees (${pct}%)`,
+        { sticky: true, direction: 'top', opacity: 0.95 },
+      );
+      area.on('click', () => onSelectRef.current(node.id));
+      area.on('mouseover', () => area.setStyle({ fillOpacity: Math.min(0.55, (style.fillOpacity ?? 0.2) + 0.14) }));
+      area.on('mouseout', () => area.setStyle({ fillOpacity: style.fillOpacity }));
+      area.addTo(group);
+      if (node.boundary && node.boundary.length > 2) node.boundary.forEach((pt) => bounds.extend(pt));
+      else bounds.extend([node.lat, node.lng]);
     });
 
-    if (bounds.isValid()) {
-      map.fitBounds(bounds.pad(0.24), { animate: false, maxZoom: 13 });
+    if (!fittedRef.current && bounds.isValid()) {
+      map.fitBounds(bounds.pad(0.04), { animate: false, maxZoom: 14 });
+      fittedRef.current = true;
     }
+
+    /*
+     * Name pills: selected, primary, then Red/Orange by evacuees. A pill that would
+     * overlap one already placed is skipped (its area still has a hover tooltip).
+     * Laid out again after every zoom.
+     */
+    const labels = L.layerGroup().addTo(group);
+    const RANK: Record<string, number> = { red: 0, orange: 1, yellow: 2, info: 3, normal: 4 };
+    const candidates = nodes
+      .filter((n) => n.id === selectedId || n.isLivePilot || n.alertLevel === 'red' || n.alertLevel === 'orange')
+      .sort(
+        (x, y) =>
+          Number(y.id === selectedId) - Number(x.id === selectedId) ||
+          Number(Boolean(y.isLivePilot)) - Number(Boolean(x.isLivePilot)) ||
+          RANK[x.alertLevel] - RANK[y.alertLevel] ||
+          y.evacuees - x.evacuees,
+      );
+
+    const drawLabels = () => {
+      labels.clearLayers();
+      const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
+      candidates.forEach((node) => {
+        const isSelected = node.id === selectedId;
+        const pct = Math.round((node.evacuees / Math.max(1, node.capacity)) * 100);
+        const w = (node.shortName.length + String(pct).length + 1) * (isSelected ? 6.6 : 5.8) + 26;
+        const h = isSelected ? 22 : 18;
+        const pt = map.latLngToContainerPoint([node.lat, node.lng]);
+        const box = { x0: pt.x - w / 2 - 2, y0: pt.y - h / 2 - 2, x1: pt.x + w / 2 + 2, y1: pt.y + h / 2 + 2 };
+        const hits = placed.some((o) => box.x0 < o.x1 && box.x1 > o.x0 && box.y0 < o.y1 && box.y1 > o.y0);
+        if (hits && !isSelected) return;
+        placed.push(box);
+
+        const accent = accentOf(node.alertLevel);
+        const iconHtml = `
+          <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);pointer-events:auto;">
+            <div style="
+              display:flex;align-items:center;gap:4px;
+              padding:${isSelected ? '4px 9px' : '2.5px 7px'};
+              border-radius:999px;
+              background:${isSelected ? accent : dark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.96)'};
+              color:${isSelected ? '#ffffff' : dark ? '#f8fafc' : '#0f172a'};
+              border:1.5px solid ${accent};
+              box-shadow:0 4px 12px rgba(15,23,42,0.22);
+              font-family:var(--font-display);
+              font-size:${isSelected ? 11 : 9.5}px;font-weight:700;white-space:nowrap;
+            ">
+              <span style="width:6px;height:6px;border-radius:999px;background:${isSelected ? '#ffffff' : accent};display:inline-block;"></span>
+              <span>${node.shortName}</span>
+              <span style="opacity:0.85;font-variant-numeric:tabular-nums;">${pct}%</span>
+            </div>
+          </div>
+        `;
+        const marker = L.marker([node.lat, node.lng], {
+          icon: L.divIcon({ html: iconHtml, className: '', iconSize: [0, 0] }),
+          zIndexOffset: isSelected ? 1000 : node.isLivePilot ? 500 : 0,
+        });
+        marker.on('click', () => onSelectRef.current(node.id));
+        marker.addTo(labels);
+      });
+    };
+    drawLabels();
+    map.on('zoomend', drawLabels);
+    return () => {
+      map.off('zoomend', drawLabels);
+    };
   }, [nodes, selectedId, theme]);
 
   return (
