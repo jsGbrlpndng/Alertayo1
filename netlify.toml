@@ -1,0 +1,63 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+# Netlify production configuration for ALERTAYO (Vite + React Router + vite-plugin-pwa)
+# Deployed as a 100% static, offline-first PWA on Netlify's global HTTPS CDN.
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# SPA client-side routing fallback (BrowserRouter)
+# Netlify serves real static files (/assets/*, /sw.js, /manifest.webmanifest, /favicon.svg)
+# before applying this rewrite, so direct visits & reloads on /login, /bdrrmc/advisories,
+# /cdrrmo/dashboard, /admin/system, etc. never return a 404.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Global security headers (compatible with OpenStreetMap/Leaflet tiles & Web Speech API)
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(self)"
+
+# Never cache HTML shell, Service Worker, or PWA manifest so updates roll out cleanly
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache, must-revalidate"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache, must-revalidate"
+    Service-Worker-Allowed = "/"
+
+[[headers]]
+  for = "/registerSW.js"
+  [headers.values]
+    Cache-Control = "no-cache, must-revalidate"
+
+[[headers]]
+  for = "/workbox-*.js"
+  [headers.values]
+    Cache-Control = "no-cache, must-revalidate"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Cache-Control = "no-cache, must-revalidate"
+    Content-Type = "application/manifest+json; charset=utf-8"
+
+# Long-term immutable caching for content-hashed Vite build assets
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
