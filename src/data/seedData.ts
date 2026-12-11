@@ -1,4 +1,5 @@
 import type {
+  SmsBlast,
   AuditLogEntry,
   AugmentationRequest,
   CityBarangayRollup,
@@ -190,6 +191,50 @@ export const CITY_BARANGAYS: CityBarangayRollup[] = [
     shelterBreakdown: [
       { name: 'Nueva Barangay Gymnasium', occupancy: 0, capacity: 350, status: 'open' },
     ],
+  },
+];
+
+/** Residents in the other 25 San Pedro barangays registered for SMS alerts (city blasts). */
+export const CITY_OTHER_SMS_SUBSCRIBERS = 34_860;
+export const CITY_OTHER_SMS_PRIORITY = 5_215;
+
+/** Earlier SMS alerts already sent today, so the history isn't empty. */
+export const INITIAL_SMS_BLASTS: SmsBlast[] = [
+  {
+    id: 'sms-cuyab-1132',
+    scope: 'barangay',
+    barangayId: 'brgy-cuyab',
+    audienceLabel: 'Zone 1 & Zone 6',
+    recipients: 2276,
+    delivered: 2261,
+    failed: 15,
+    text: '[ALERTAYO] BRGY CUYAB YELLOW WATCH (P1,P6): Tunasan River rising. Zone 1 & 6 families with seniors, PWDs & infants: prepare go-bags and monitor alerts.',
+    sentAt: '11:32 AM',
+    sentBy: 'Ma. Regine Javier',
+  },
+  {
+    id: 'sms-riverside-1145',
+    scope: 'barangay',
+    barangayId: 'brgy-riverside',
+    audienceLabel: 'Purok 1 & Purok 2',
+    recipients: 1700,
+    delivered: 1688,
+    failed: 12,
+    text: '[ALERTAYO] BRGY RIVERSIDE YELLOW WATCH (P1,P2): San Isidro River rising. Purok 1 & 2 families: prepare go-bags and watch for evacuation notice.',
+    sentAt: '11:45 AM',
+    sentBy: 'Stephanie Maniquiz',
+  },
+  {
+    id: 'sms-city-1220',
+    scope: 'city',
+    barangayId: 'city',
+    audienceLabel: 'All 27 barangays',
+    recipients: 45_548,
+    delivered: 45_229,
+    failed: 319,
+    text: '[ALERTAYO] SAN PEDRO CDRRMO ORANGE ALERT (27 Brgys): Heavy rain 15-30mm/hr until evening. Riverbank & lakeshore residents: be ready to evacuate.',
+    sentAt: '12:20 PM',
+    sentBy: 'Gervy Masbate',
   },
 ];
 

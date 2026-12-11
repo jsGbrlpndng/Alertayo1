@@ -26,5 +26,6 @@ export const AUDIT_ACTION_LABELS: Record<AuditLogEntry['action'], string> = {
   USER_STATUS_CHANGED: 'Account Status Changed',
   MASTER_SHELTER_UPDATED: 'Shelter Details Edited',
   AUDIT_CSV_EXPORTED: 'Activity Log Downloaded',
+  SMS_ALERT_SENT: 'SMS Alert Sent',
   STAFF_SIGN_IN: 'Signed In',
 };

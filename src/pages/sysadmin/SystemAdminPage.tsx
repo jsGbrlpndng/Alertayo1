@@ -57,7 +57,8 @@ function formatActionCode(action: AuditLogEntry['action']): {
     action === 'ADVISORY_PUBLISHED' ||
     action === 'ADVISORY_SUPERSEDED' ||
     action === 'CITY_ADVISORY_PUBLISHED' ||
-    action === 'ROUTE_PASSABILITY_UPDATED'
+    action === 'ROUTE_PASSABILITY_UPDATED' ||
+    action === 'SMS_ALERT_SENT'
   ) {
     return {
       label,

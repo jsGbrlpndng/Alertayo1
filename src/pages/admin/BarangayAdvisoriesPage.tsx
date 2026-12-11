@@ -477,11 +477,13 @@ export const BarangayAdvisoriesPage: React.FC = () => {
                 areaTag={
                   selectedPuroks.length >= ALL_PUROK_COUNT
                     ? 'All Puroks'
-                    : selectedPuroks.join('-')
+                    : selectedPuroks.join(',')
                 }
                 messageEn={messageEn}
                 messageFil={messageFil}
                 lang={lang}
+                areaCodes={selectedPuroks}
+                canSend={!isReadOnlyTanod}
                 compact
               />
             </form>
@@ -830,11 +832,13 @@ export const BarangayAdvisoriesPage: React.FC = () => {
                     areaTag={
                       selectedPuroks.length >= ALL_PUROK_COUNT
                         ? 'All Puroks'
-                        : selectedPuroks.join('-')
+                        : selectedPuroks.join(',')
                     }
                     messageEn={messageEn}
                     messageFil={messageFil}
                     lang={lang}
+                    areaCodes={selectedPuroks}
+                    canSend={!isReadOnlyTanod}
                   />
                 </div>
               </section>

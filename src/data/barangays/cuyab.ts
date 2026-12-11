@@ -99,12 +99,12 @@ const VERGARA_ST: [number, number][] = [
    --------------------------------------------------------------------------- */
 
 const ZONES = [
-  { code: 'P1', label: 'Zone 1 — Tunasan Riverbank (North)' },
-  { code: 'P2', label: 'Zone 2 — Camella Homes South & Milan' },
-  { code: 'P3', label: 'Zone 3 — Main Road & School Area' },
-  { code: 'P4', label: 'Zone 4 — Quezon St & Vergara Compound' },
-  { code: 'P5', label: 'Zone 5 — Elvinda 7' },
-  { code: 'P6', label: 'Zone 6 — Lakeshore (Laguna de Bay)' },
+  { code: 'P1', label: 'Zone 1 — Tunasan Riverbank (North)', smsSubscribers: 1184, smsPriority: 212 },
+  { code: 'P2', label: 'Zone 2 — Camella Homes South & Milan', smsSubscribers: 1326, smsPriority: 178 },
+  { code: 'P3', label: 'Zone 3 — Main Road & School Area', smsSubscribers: 962, smsPriority: 131 },
+  { code: 'P4', label: 'Zone 4 — Quezon St & Vergara Compound', smsSubscribers: 1048, smsPriority: 164 },
+  { code: 'P5', label: 'Zone 5 — Elvinda 7', smsSubscribers: 874, smsPriority: 119 },
+  { code: 'P6', label: 'Zone 6 — Lakeshore (Laguna de Bay)', smsSubscribers: 1092, smsPriority: 226 },
 ];
 
 /* ---------------------------------------------------------------------------
@@ -531,7 +531,7 @@ export const CUYAB_PROFILE: BarangayProfile = {
         status: 'read_only',
         readOnly: true,
         puroks: ZONES.map((z) => z.code),
-        messageEn: 'Official PAGASA / San Pedro CDRRMO regional weather bulletin (immutable).',
+        messageEn: 'Official PAGASA / San Pedro CDRRMO regional weather bulletin (locked from editing).',
         messageFil: 'Opisyal na abiso mula sa PAGASA / San Pedro CDRRMO (read-only).',
       },
       {

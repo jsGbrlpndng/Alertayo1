@@ -7,6 +7,7 @@ import {
   DEFAULT_TANOD_USER,
   INITIAL_AUDIT_LOGS,
   INITIAL_AUGMENTATION_REQUESTS,
+  INITIAL_SMS_BLASTS,
   INITIAL_GO_BAG,
   INITIAL_MANAGED_ACCOUNTS,
 } from '../data/seedData';
@@ -19,6 +20,7 @@ import {
   isSupportedBarangay,
 } from '../data/barangays';
 import type {
+  SmsBlast,
   Advisory,
   BarangayOpsState,
   AdvisoryFeedItem,
@@ -55,7 +57,7 @@ const QUEUE_STORE = 'offline_reports';
 const GOBAG_KEY = 'alertayo_gobag_v1';
 const PREFS_KEY = 'alertayo_prefs_v1';
 const STAFF_KEY = 'alertayo_staff_v3';
-const OPS_STATE_KEY = 'alertayo_ops_state_v7';
+const OPS_STATE_KEY = 'alertayo_ops_state_v8';
 const ACTIVE_BRGY_KEY = 'alertayo_active_barangay_v1';
 
 /** Initial demo offline queue (device-level, belongs to the default barangay). */
@@ -68,6 +70,7 @@ interface PersistedOpsState {
   augmentationRequests: AugmentationRequest[];
   managedAccounts: ManagedLguAccount[];
   auditLogs: AuditLogEntry[];
+  smsBlasts?: SmsBlast[];
 }
 
 const OPS_SLICE_KEYS = [
@@ -335,6 +338,7 @@ interface AlertayoState {
   augmentationRequests: AugmentationRequest[];
   managedAccounts: ManagedLguAccount[];
   auditLogs: AuditLogEntry[];
+  smsBlasts: SmsBlast[];
   goBag: GoBagItem[];
   toasts: ToastMessage[];
 
@@ -429,6 +433,12 @@ interface AlertayoState {
     lng: number;
   }) => void;
   recordAuditCsvExport: () => void;
+  /** Record a completed (simulated) SMS gateway blast and log it. */
+  recordSmsBlast: (
+    blast: Pick<SmsBlast, 'scope' | 'audienceLabel' | 'recipients' | 'delivered' | 'failed' | 'text'>,
+  ) => SmsBlast;
+  /** Retry the failed numbers of an earlier blast. */
+  resendSmsBlastFailed: (id: string) => void;
   resetDemoState: () => void;
 
   pushToast: (toast: Omit<ToastMessage, 'id'>) => void;
@@ -470,6 +480,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
   augmentationRequests: initialOps.augmentationRequests ?? INITIAL_AUGMENTATION_REQUESTS,
   managedAccounts: initialOps.managedAccounts ?? INITIAL_MANAGED_ACCOUNTS,
   auditLogs: initialOps.auditLogs ?? INITIAL_AUDIT_LOGS,
+  smsBlasts: initialOps.smsBlasts ?? INITIAL_SMS_BLASTS,
   goBag: loadGoBag(),
   toasts: [],
 
@@ -974,7 +985,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
           role: actor.roleLabel,
           action: 'ADVISORY_PUBLISHED',
           targetCode: newFeedItem.id.toUpperCase(),
-          summary: `Published ${newFeedItem.title} (source_org = ${profile.bdrrmcName}; superseded prior)`,
+          summary: `Published ${newFeedItem.title} (from ${profile.bdrrmcName}; replaces the previous advisory)`,
         },
       ],
     }));
@@ -2000,7 +2011,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
     get().pushToast({
       tone: nextStatus === 'Suspended' ? 'warning' : 'success',
       title: `${target.name} ${nextStatus}`,
-      subtitle: 'RBAC token state synced & recorded in immutable audit trail.',
+      subtitle: nextStatus === 'Suspended' ? 'They can no longer sign in • Saved in the Activity Log.' : 'They can sign in again • Saved in the Activity Log.',
       undoLabel: get().lang === 'fil' ? 'Ibalik' : 'Undo',
       onUndo: () => get().toggleManagedAccountStatus(accountId),
     });
@@ -2118,8 +2129,71 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
     }));
     get().pushToast({
       tone: 'success',
-      title: 'Compliance Audit Log (.CSV) Downloaded',
-      subtitle: 'Append-only integrity verified • Export event logged.',
+      title: 'Activity Log Downloaded',
+      subtitle: 'Saved as a spreadsheet • The download is also recorded in the log.',
+    });
+  },
+
+  recordSmsBlast: (blast) => {
+    const { staffUser, activeBarangayId } = get();
+    const actor = staffUser ?? (blast.scope === 'city' ? DEFAULT_CDRRMO_USER : DEFAULT_BARANGAY_ADMIN_USER);
+    const timeLabel = nowTimeLabel();
+    const entry: SmsBlast = {
+      ...blast,
+      id: `sms-${Date.now()}`,
+      barangayId: blast.scope === 'city' ? 'city' : activeBarangayId,
+      sentAt: timeLabel,
+      sentBy: actor.name,
+    };
+    set((s) => ({
+      smsBlasts: [entry, ...s.smsBlasts],
+      auditLogs: [
+        ...s.auditLogs,
+        {
+          id: `aud-sms-${Date.now()}`,
+          timestamp: timeLabel,
+          actor: actor.name,
+          role: actor.roleLabel,
+          action: 'SMS_ALERT_SENT',
+          targetCode: entry.id.toUpperCase(),
+          summary: `Texted ${blast.audienceLabel} • ${blast.delivered.toLocaleString()} of ${blast.recipients.toLocaleString()} delivered`,
+        },
+      ],
+    }));
+    return entry;
+  },
+
+  resendSmsBlastFailed: (id) => {
+    const { smsBlasts, staffUser } = get();
+    const target = smsBlasts.find((b) => b.id === id);
+    if (!target || target.failed <= 0) return;
+    const actor = staffUser ?? (target.scope === 'city' ? DEFAULT_CDRRMO_USER : DEFAULT_BARANGAY_ADMIN_USER);
+    // Most retries go through; numbers that are switched off stay undelivered.
+    const stillFailed = Math.floor(target.failed * 0.2);
+    const recovered = target.failed - stillFailed;
+    set((s) => ({
+      smsBlasts: s.smsBlasts.map((b) =>
+        b.id === id ? { ...b, delivered: b.delivered + recovered, failed: stillFailed } : b,
+      ),
+      auditLogs: [
+        ...s.auditLogs,
+        {
+          id: `aud-sms-retry-${Date.now()}`,
+          timestamp: nowTimeLabel(),
+          actor: actor.name,
+          role: actor.roleLabel,
+          action: 'SMS_ALERT_SENT',
+          targetCode: id.toUpperCase(),
+          summary: `Resent to ${target.failed} numbers that failed • ${recovered} delivered`,
+        },
+      ],
+    }));
+    get().pushToast({
+      tone: stillFailed ? 'warning' : 'success',
+      title: `Resent to ${target.failed} numbers`,
+      subtitle: stillFailed
+        ? `${recovered} delivered • ${stillFailed} phones still off or out of signal.`
+        : 'All delivered.',
     });
   },
 
@@ -2139,6 +2213,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       augmentationRequests: INITIAL_AUGMENTATION_REQUESTS,
       managedAccounts: INITIAL_MANAGED_ACCOUNTS,
       auditLogs: INITIAL_AUDIT_LOGS,
+      smsBlasts: INITIAL_SMS_BLASTS,
     });
     get().pushToast({
       tone: 'info',
@@ -2169,5 +2244,6 @@ useAlertayoStore.subscribe((state) => {
     augmentationRequests: state.augmentationRequests,
     managedAccounts: state.managedAccounts,
     auditLogs: state.auditLogs,
+    smsBlasts: state.smsBlasts,
   });
 });

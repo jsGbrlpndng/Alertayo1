@@ -90,7 +90,7 @@ export const RIVERSIDE_INITIAL_ADVISORY_FEED: AdvisoryFeedItem[] = [
     status: 'read_only',
     readOnly: true,
     puroks: ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'],
-    messageEn: 'Official PAGASA / San Pedro CDRRMO regional weather bulletin (immutable).',
+    messageEn: 'Official PAGASA / San Pedro CDRRMO regional weather bulletin (locked from editing).',
     messageFil: 'Opisyal na abiso mula sa PAGASA / San Pedro CDRRMO (read-only).',
   },
   {

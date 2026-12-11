@@ -1,16 +1,34 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, m } from 'motion/react';
 import {
+  Activity,
   CloudSun,
+  FileText,
   HelpCircle,
+  Inbox,
+  LayoutDashboard,
   LogOut,
+  Map as MapIcon,
   MapPin,
+  MapPinned,
+  Megaphone,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Radio,
   RotateCcw,
+  ScrollText,
+  ShieldCheck,
   Sun,
+  Tent,
+  Truck,
+  Users,
+  Wifi,
+  WifiOff,
   X,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { AppMark } from '../brand/AppMark';
 import { BarangaySwitcher } from '../barangay/BarangaySwitcher';
 import { useActiveBarangay } from '../../hooks/useActiveBarangay';
@@ -32,6 +50,7 @@ interface ResponderShellProps {
 }
 
 const SPRING_PILL = { type: 'spring' as const, bounce: 0, duration: 0.34 };
+const SIDEBAR_COLLAPSED_KEY = 'alertayo_sidebar_collapsed_v1';
 
 export const ResponderShell: React.FC<ResponderShellProps> = ({
   title,
@@ -42,6 +61,24 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
   const location = useLocation();
   const navigate = useNavigate();
   const [guideOpen, setGuideOpen] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleCollapsed = () => {
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, c ? '0' : '1');
+      } catch {
+        // ignore
+      }
+      return !c;
+    });
+  };
   const {
     theme,
     lang,
@@ -50,6 +87,9 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
     advisory,
     staffUser,
     toasts,
+    isOffline,
+    offlineQueue,
+    augmentationRequests,
     toggleTheme,
     toggleLang,
     toggleTextScale,
@@ -93,117 +133,116 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
 
   const isFil = lang === 'fil';
 
-  const desktopSidebarItems = isSysAdmin
+  const newReportCount = shellIncidents.filter((i) => i.status === 'received').length;
+  const openRequestCount = augmentationRequests.filter((r) => r.status !== 'Delivered').length;
+
+  type SidebarItem = {
+    to: string;
+    label: string;
+    icon: LucideIcon;
+    isActive: boolean;
+    badge?: number;
+  };
+  type SidebarGroup = { title: string; items: SidebarItem[] };
+
+  const path = location.pathname;
+  const sidebarGroups: SidebarGroup[] = isSysAdmin
     ? [
         {
-          to: '/admin/system',
-          label: isFil ? 'Mga Account at Papel' : 'Users & Roles',
-          isActive: location.pathname === '/admin/system',
+          title: isFil ? 'Pamahalaan' : 'Manage',
+          items: [
+            { to: '/admin/system', label: isFil ? 'Mga Account at Papel' : 'Users & Roles', icon: Users, isActive: path === '/admin/system' },
+            { to: '/admin/master', label: isFil ? 'Mga Shelter at Mapa' : 'Shelters & Maps', icon: MapPinned, isActive: path === '/admin/master' },
+          ],
         },
         {
-          to: '/admin/master',
-          label: isFil ? 'Mga Shelter at Mapa' : 'Shelters & Maps',
-          isActive: location.pathname === '/admin/master',
-        },
-        {
-          to: '/admin/audit',
-          label: isFil ? 'Rekord ng Aktibidad' : 'Activity Log',
-          isActive: location.pathname === '/admin/audit',
-        },
-        {
-          to: '/admin/health',
-          label: isFil ? 'Katayuan ng System' : 'System Status',
-          isActive: location.pathname === '/admin/health',
+          title: isFil ? 'Bantayan' : 'Oversight',
+          items: [
+            { to: '/admin/audit', label: isFil ? 'Rekord ng Aktibidad' : 'Activity Log', icon: ScrollText, isActive: path === '/admin/audit' },
+            { to: '/admin/health', label: isFil ? 'Katayuan ng System' : 'System Status', icon: Activity, isActive: path === '/admin/health' },
+          ],
         },
       ]
     : isCdrrmo
       ? [
           {
-            to: '/cdrrmo/dashboard',
-            label: isFil ? 'Kalagayan ng Lungsod' : 'City Situation Hub',
-            isActive: location.pathname === '/cdrrmo/dashboard',
+            title: isFil ? 'Bantayan' : 'Monitor',
+            items: [
+              { to: '/cdrrmo/dashboard', label: isFil ? 'Kalagayan ng Lungsod' : 'City Situation Hub', icon: LayoutDashboard, isActive: path === '/cdrrmo/dashboard' },
+              { to: '/cdrrmo/map', label: isFil ? 'Mapa ng Lungsod' : 'City Safe Map', icon: MapIcon, isActive: path === '/cdrrmo/map' },
+            ],
           },
           {
-            to: '/cdrrmo/requests',
-            label: isFil ? 'Hiling na Tulong' : 'Barangay Requests',
-            isActive: location.pathname === '/cdrrmo/requests',
+            title: isFil ? 'Makipag-ugnayan' : 'Coordinate',
+            items: [
+              { to: '/cdrrmo/requests', label: isFil ? 'Hiling ng Barangay' : 'Barangay Requests', icon: Truck, isActive: path === '/cdrrmo/requests', badge: openRequestCount },
+              { to: '/cdrrmo/advisories', label: isFil ? 'Abiso sa Lungsod' : 'City Advisories', icon: Megaphone, isActive: path === '/cdrrmo/advisories' },
+            ],
           },
           {
-            to: '/cdrrmo/advisories',
-            label: isFil ? 'Abiso sa Lungsod' : 'City Advisories',
-            isActive: location.pathname === '/cdrrmo/advisories',
-          },
-          {
-            to: '/cdrrmo/sitrep',
-            label: isFil ? 'Opisyal na Ulat' : 'SitRep Export',
-            isActive: location.pathname === '/cdrrmo/sitrep',
-          },
-          {
-            to: '/cdrrmo/map',
-            label: isFil ? 'Mapa ng Lungsod' : 'City Safe Map',
-            isActive: location.pathname === '/cdrrmo/map',
+            title: isFil ? 'Mga Ulat' : 'Reports',
+            items: [
+              { to: '/cdrrmo/sitrep', label: isFil ? 'Situation Report' : 'Situation Reports', icon: FileText, isActive: path === '/cdrrmo/sitrep' },
+            ],
           },
         ]
       : isAdmin
         ? [
             {
-              to: '/bdrrmc/dashboard',
-              label: isFil ? 'Mga Ulat (Queue)' : 'Incident Queue',
-              isActive: location.pathname === '/bdrrmc/dashboard',
+              title: isFil ? 'Tumugon' : 'Respond',
+              items: [
+                { to: '/bdrrmc/dashboard', label: isFil ? 'Mga Ulat' : 'Incident Queue', icon: Inbox, isActive: path === '/bdrrmc/dashboard', badge: newReportCount },
+                { to: `/bdrrmc/incidents/${focusCode}`, label: isFil ? 'Suriin at Magpadala' : 'Verify & Dispatch', icon: ShieldCheck, isActive: path.startsWith('/bdrrmc/incidents') },
+                { to: '/bdrrmc/assisted-intake', label: isFil ? 'Walk-In / Radyo' : 'Walk-In / Radio', icon: Radio, isActive: path === '/bdrrmc/assisted-intake' },
+              ],
             },
             {
-              to: `/bdrrmc/incidents/${focusCode}`,
-              label: isFil ? 'Suriin at Magpadala' : 'Verify & Dispatch',
-              isActive: location.pathname.startsWith('/bdrrmc/incidents'),
-            },
-            {
-              to: '/bdrrmc/assisted-intake',
-              label: isFil ? 'Walk-In / Radyo' : 'Walk-In / Radio',
-              isActive: location.pathname === '/bdrrmc/assisted-intake',
-            },
-            {
-              to: '/bdrrmc/shelters',
-              label: isFil ? 'Shelters at Supply' : 'Shelters & Relief',
-              isActive: location.pathname === '/bdrrmc/shelters',
-            },
-            {
-              to: '/bdrrmc/advisories',
-              label: isFil ? 'Abiso at Daan' : 'Advisories & Roads',
-              isActive: location.pathname === '/bdrrmc/advisories',
-            },
-            {
-              to: '/bdrrmc/map',
-              label: isFil ? 'Mapa ng Barangay' : 'Barangay Safe Map',
-              isActive: location.pathname === '/bdrrmc/map',
+              title: isFil ? 'Maghanda' : 'Prepare',
+              items: [
+                { to: '/bdrrmc/advisories', label: isFil ? 'Abiso at Daan' : 'Advisories & Roads', icon: Megaphone, isActive: path === '/bdrrmc/advisories' },
+                { to: '/bdrrmc/shelters', label: isFil ? 'Shelters at Supply' : 'Shelters & Relief', icon: Tent, isActive: path === '/bdrrmc/shelters' },
+                { to: '/bdrrmc/map', label: isFil ? 'Mapa ng Barangay' : 'Barangay Safe Map', icon: MapIcon, isActive: path === '/bdrrmc/map' },
+              ],
             },
           ]
         : [
             {
-              to: '/barangay/dashboard',
-              label: isFil ? 'Mga Ulat (Queue)' : 'Incident Queue',
-              isActive: location.pathname === '/barangay/dashboard',
+              title: isFil ? 'Tumugon' : 'Respond',
+              items: [
+                { to: '/barangay/dashboard', label: isFil ? 'Mga Ulat' : 'Incident Queue', icon: Inbox, isActive: path === '/barangay/dashboard', badge: newReportCount },
+                { to: `/barangay/incidents/${focusCode}`, label: isFil ? 'Suriin at Magpadala' : 'Verify & Dispatch', icon: ShieldCheck, isActive: path.startsWith('/barangay/incidents') },
+                { to: '/barangay/assisted-intake', label: isFil ? 'Walk-In / Radyo' : 'Walk-In / Radio', icon: Radio, isActive: path === '/barangay/assisted-intake' },
+              ],
             },
             {
-              to: `/barangay/incidents/${focusCode}`,
-              label: isFil ? 'Suriin at Magpadala' : 'Verify & Dispatch',
-              isActive: location.pathname.startsWith('/barangay/incidents'),
-            },
-            {
-              to: '/barangay/assisted-intake',
-              label: isFil ? 'Walk-In / Radyo' : 'Walk-In / Radio',
-              isActive: location.pathname === '/barangay/assisted-intake',
-            },
-            {
-              to: '/barangay/shelters',
-              label: isFil ? 'Shelters at Supply' : 'Shelters & Relief',
-              isActive: location.pathname === '/barangay/shelters',
-            },
-            {
-              to: '/barangay/map',
-              label: isFil ? 'Mapa ng Tanod' : 'Tactical Safe Map',
-              isActive: location.pathname === '/barangay/map',
+              title: isFil ? 'Sa Field' : 'Field',
+              items: [
+                { to: '/barangay/shelters', label: isFil ? 'Shelters at Supply' : 'Shelters & Relief', icon: Tent, isActive: path === '/barangay/shelters' },
+                { to: '/barangay/map', label: isFil ? 'Mapa ng Tanod' : 'Tactical Safe Map', icon: MapIcon, isActive: path === '/barangay/map' },
+              ],
             },
           ];
+
+  const roleLine = isSysAdmin
+    ? 'System Admin • San Pedro LGU'
+    : isCdrrmo
+      ? 'CDRRMO • San Pedro City'
+      : isAdmin
+        ? `BDRRMC Admin • ${barangay.shortLabel}`
+        : `${user.roleLabel}${user.badgeCode ? ` ${user.badgeCode}` : ''} • ${user.barangayName}`;
+  const initials = user.name
+    .split(/\s+/)
+    .filter((w) => /^[A-Za-z]{2,}/.test(w))
+    .map((w) => w[0].toUpperCase())
+    .filter((_, i, arr) => i === 0 || i === arr.length - 1)
+    .join('');
+  const roleTint = isSysAdmin
+    ? 'bg-[#ede9fe] text-[#6d28d9] dark:bg-[#7c3aed]/25 dark:text-[#ddd6fe]'
+    : isCdrrmo
+      ? 'bg-[#e0f2fe] text-[#0369a1] dark:bg-[#0284c7]/25 dark:text-[#bae6fd]'
+      : isAdmin
+        ? 'bg-[#fef3c7] text-[#b45309] dark:bg-[#d97706]/25 dark:text-[#fde68a]'
+        : 'bg-[#dcfce7] text-[#15803d] dark:bg-[#15803d]/25 dark:text-[#bbf7d0]';
 
   const mobileDockItems = isSysAdmin
     ? [
@@ -214,17 +253,17 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
         },
         {
           to: '/admin/master',
-          label: isFil ? 'Shelters' : 'Master',
+          label: isFil ? 'Shelters' : 'Maps',
           isActive: location.pathname === '/admin/master',
         },
         {
           to: '/admin/audit',
-          label: isFil ? 'Rekord' : 'Audit',
+          label: isFil ? 'Rekord' : 'Log',
           isActive: location.pathname === '/admin/audit',
         },
         {
           to: '/admin/health',
-          label: isFil ? 'System' : 'Health',
+          label: isFil ? 'System' : 'Status',
           isActive: location.pathname === '/admin/health',
         },
       ]
@@ -305,9 +344,19 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
           ];
 
   const handleSignOut = () => {
+    setConfirmSignOut(false);
     signOutStaff();
     navigate('/login');
   };
+
+  useEffect(() => {
+    if (!confirmSignOut) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmSignOut(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmSignOut]);
 
   return (
     <div className="relative min-h-screen w-full overflow-x-clip">
@@ -406,7 +455,7 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
 
           <button
             type="button"
-            onClick={handleSignOut}
+            onClick={() => setConfirmSignOut(true)}
             aria-label="Sign Out"
             title={isFil ? 'Mag-logout' : 'Sign Out to Staff Login'}
             className="liquid-glass-header-pill btn-tactile flex h-[34px] w-[34px] items-center justify-center rounded-full text-white"
@@ -421,34 +470,29 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
           ================================================================ */}
       <div className="relative z-10 mx-auto w-full max-w-[430px] px-[20px] pb-[128px] lg:flex lg:max-w-[1440px] lg:gap-7 lg:px-8 lg:py-6">
         {/* Floating Left Liquid Glass Sidebar (Fits cleanly above fold on all desktop viewports) */}
-        <aside className="liquid-glass-card-strong hidden w-[224px] shrink-0 flex-col justify-between self-start rounded-[32px] p-4 lg:sticky lg:top-6 lg:flex lg:h-[calc(100vh-48px)] lg:max-h-[880px] lg:min-h-[600px]">
-          <div>
-            {/* Brand Lockup */}
+        <aside
+          aria-label={isFil ? 'Pangunahing menu' : 'Main menu'}
+          className={`liquid-glass-card-strong hidden shrink-0 flex-col self-start rounded-[32px] transition-[width] duration-200 lg:sticky lg:top-6 lg:flex lg:h-[calc(100vh-48px)] lg:max-h-[900px] lg:min-h-[600px] ${
+            collapsed ? 'w-[84px] p-3' : 'w-[248px] p-4'
+          }`}
+        >
+          {/* Brand + collapse toggle */}
+          <div className={`flex items-center ${collapsed ? 'flex-col gap-2' : 'justify-between gap-2'}`}>
             <button
               type="button"
               onClick={() => navigate(homePath)}
-              className="btn-tactile flex w-full items-center gap-3 px-2 py-2 text-left"
+              title={isFil ? 'Bumalik sa simula' : 'Go to home screen'}
+              className="btn-tactile flex min-w-0 items-center gap-3 rounded-[16px] px-1.5 py-1.5 text-left"
             >
-              <AppMark size={38} />
-              <div>
-                <div className="font-display text-[17px] font-extrabold leading-tight tracking-[0.04em]">
-                  <span className="text-[#9b0f18] dark:text-[#f87171]">ALERT</span>
-                  <span className="text-[var(--color-text-primary)]">AY</span>
-                  <span className="text-[#9b0f18] dark:text-[#f87171]">O</span>
-                </div>
-                <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] font-semibold">
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      isSysAdmin
-                        ? 'bg-[#7c3aed] dark:bg-[#a78bfa]'
-                        : isCdrrmo
-                          ? 'bg-[#0284c7] dark:bg-[#38bdf8]'
-                          : isAdmin
-                            ? 'bg-[#d97706] dark:bg-[#fbbf24]'
-                            : 'bg-[#15803d] dark:bg-[#34d399]'
-                    }`}
-                  />
-                  <span className="text-[var(--color-text-muted)]">
+              <AppMark size={collapsed ? 40 : 38} />
+              {!collapsed && (
+                <div className="min-w-0">
+                  <div className="font-display text-[17px] font-extrabold leading-tight tracking-[0.04em]">
+                    <span className="text-[#9b0f18] dark:text-[#f87171]">ALERT</span>
+                    <span className="text-[var(--color-text-primary)]">AY</span>
+                    <span className="text-[#9b0f18] dark:text-[#f87171]">O</span>
+                  </div>
+                  <div className="mt-0.5 truncate text-[10.5px] font-semibold text-[var(--color-text-muted)]">
                     {isSysAdmin
                       ? 'System Admin'
                       : isCdrrmo
@@ -456,70 +500,153 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
                         : isAdmin
                           ? 'Brgy. BDRRMC Admin'
                           : 'Frontline Tanod'}
-                  </span>
+                  </div>
                 </div>
-              </div>
+              )}
             </button>
-
-            {/* Barangay scope: city roles can switch, barangay staff are locked */}
-            <div className="mt-1 px-2 text-[11px] font-semibold text-[var(--color-text-secondary)]">
-              <BarangaySwitcher tone="surface" full locked={!(isSysAdmin || isCdrrmo)} />
-            </div>
-
-            {/* Navigation Pills (Exact Penpot 192x42 r=16) */}
-            <nav aria-label="Responder navigation" className="mt-7 space-y-2">
-              {desktopSidebarItems.map((item) => {
-                const active = item.isActive;
-                return (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    className={`btn-tactile relative flex h-[42px] items-center rounded-[16px] px-4 text-[13px] transition-colors ${
-                      active
-                        ? 'font-semibold text-white dark:text-[#0f172a]'
-                        : 'font-medium text-[var(--color-text-muted)] hover:bg-black/[0.03] hover:text-[var(--color-text-primary)] dark:hover:bg-white/[0.05]'
-                    }`}
-                  >
-                    {active && (
-                      <m.span
-                        layoutId="tanod-sidebar-pill"
-                        transition={SPRING_PILL}
-                        className="absolute inset-0 rounded-[16px] bg-[#0f2d4a] dark:bg-white"
-                      />
-                    )}
-                    <span className="relative z-10">{item.label}</span>
-                  </NavLink>
-                );
-              })}
-            </nav>
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label={collapsed ? (isFil ? 'Palakihin ang menu' : 'Expand menu') : isFil ? 'Paliitin ang menu' : 'Collapse menu'}
+              title={collapsed ? (isFil ? 'Palakihin ang menu' : 'Expand menu') : isFil ? 'Paliitin ang menu' : 'Collapse menu'}
+              className="btn-tactile flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:bg-black/[0.05] hover:text-[var(--color-text-primary)] dark:hover:bg-white/[0.08]"
+            >
+              {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            </button>
           </div>
 
-          {/* Bottom User Profile Card (Exact Penpot 192x96 r=22) */}
-          <div className="rounded-[22px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4">
-            <div className="font-display text-[14px] font-semibold text-[var(--color-text-primary)]">
-              {user.name}
+          {/* Barangay scope: city roles can switch, barangay staff are locked */}
+          {!collapsed && (
+            <div className="mt-2 rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] px-3 py-2 text-[11px] font-semibold text-[var(--color-text-secondary)]">
+              <BarangaySwitcher tone="surface" full locked={!(isSysAdmin || isCdrrmo)} />
             </div>
-            <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
-              {isSysAdmin
-                ? 'San Pedro LGU • 2-Step Verified'
-                : isCdrrmo
-                  ? 'San Pedro City • 2-Step Verified'
-                  : isAdmin
-                    ? `${barangay.shortLabel} • 2-Step Verified`
-                    : `${user.roleLabel} • ${user.barangayName}`}
+          )}
+
+          {/* Grouped navigation */}
+          <nav
+            aria-label={isFil ? 'Mga pahina' : 'Pages'}
+            className={`mt-4 min-h-0 flex-1 overflow-y-auto ${collapsed ? 'space-y-3' : 'space-y-4'}`}
+          >
+            {sidebarGroups.map((group, gi) => (
+              <div key={group.title}>
+                {collapsed ? (
+                  gi > 0 && <div className="mx-auto mb-3 h-px w-8 bg-[var(--color-border-subtle)]" />
+                ) : (
+                  <div className="mb-1.5 px-3 text-[10px] font-bold tracking-[0.08em] text-[var(--color-text-muted)] uppercase">
+                    {group.title}
+                  </div>
+                )}
+                <div className="space-y-1">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = item.isActive;
+                    const badge = item.badge ?? 0;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        title={collapsed ? item.label : undefined}
+                        aria-label={collapsed ? item.label : undefined}
+                        aria-current={active ? 'page' : undefined}
+                        className={`btn-tactile group relative flex h-[42px] items-center rounded-[14px] text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d4ed8]/50 ${
+                          collapsed ? 'justify-center' : 'gap-3 px-3'
+                        } ${
+                          active
+                            ? 'font-semibold text-white dark:text-[#0f172a]'
+                            : 'font-medium text-[var(--color-text-secondary)] hover:bg-black/[0.04] hover:text-[var(--color-text-primary)] dark:hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        {active && (
+                          <m.span
+                            layoutId="tanod-sidebar-pill"
+                            transition={SPRING_PILL}
+                            className="absolute inset-0 rounded-[14px] bg-[#0f2d4a] dark:bg-white"
+                          />
+                        )}
+                        <Icon
+                          className={`relative z-10 h-[18px] w-[18px] shrink-0 ${
+                            active ? '' : 'text-[var(--color-text-muted)] group-hover:text-[var(--color-text-primary)]'
+                          }`}
+                          strokeWidth={1.8}
+                        />
+                        {!collapsed && <span className="relative z-10 min-w-0 flex-1 truncate">{item.label}</span>}
+                        {badge > 0 &&
+                          (collapsed ? (
+                            <span className="absolute right-2 top-1.5 z-10 h-2 w-2 rounded-full bg-[#dc2626] ring-2 ring-[var(--color-surface-card)]" />
+                          ) : (
+                            <span
+                              className={`relative z-10 min-w-[22px] rounded-full px-1.5 py-0.5 text-center text-[10.5px] font-bold tabular-nums ${
+                                active ? 'bg-white/20 text-white dark:bg-[#0f172a]/10 dark:text-[#0f172a]' : 'bg-[#fee2e2] text-[#b91c1c] dark:bg-[#7f1d1d]/50 dark:text-[#fecaca]'
+                              }`}
+                            >
+                              {badge}
+                            </span>
+                          ))}
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </nav>
+
+          {/* Account section */}
+          <div className={`mt-3 border-t border-[var(--color-border-subtle)] pt-3 ${collapsed ? 'flex flex-col items-center gap-2.5' : ''}`}>
+            {/* Connection status */}
+            <div
+              title={
+                isOffline
+                  ? isFil ? 'Offline — ipapadala kapag may internet' : 'Offline — reports send when back online'
+                  : 'Online'
+              }
+              className={`flex items-center gap-2 text-[11px] font-semibold ${collapsed ? 'justify-center' : 'mb-3 px-1'} ${
+                isOffline ? 'text-[var(--color-warning-ink)]' : 'text-[var(--color-success)]'
+              }`}
+            >
+              {isOffline ? <WifiOff className="h-3.5 w-3.5" /> : <Wifi className="h-3.5 w-3.5" />}
+              {!collapsed && (
+                <span>
+                  {isOffline
+                    ? `Offline${offlineQueue.length ? ` • ${offlineQueue.length} ${isFil ? 'naghihintay' : 'waiting to send'}` : ''}`
+                    : isFil ? 'Online • Naka-sync' : 'Online • Up to date'}
+                </span>
+              )}
             </div>
-            <div className="mt-3 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="btn-tactile text-[11px] font-semibold text-[var(--color-danger-ink)] hover:underline"
+
+            {/* Profile */}
+            <div className={`flex items-center gap-3 ${collapsed ? 'justify-center' : 'px-1'}`}>
+              <div
+                title={collapsed ? `${user.name} • ${roleLine}` : undefined}
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-display text-[13px] font-bold ${roleTint}`}
               >
-                {isFil ? 'Mag-logout' : 'Sign Out'}
-              </button>
-              <span className="text-[10px] font-medium text-[var(--color-text-muted)]">
-                {isFil ? 'Ligtas na Session' : 'Scoped Session'}
-              </span>
+                {initials}
+              </div>
+              {!collapsed && (
+                <div className="min-w-0">
+                  <div className="truncate font-display text-[13.5px] font-semibold text-[var(--color-text-primary)]">
+                    {user.name}
+                  </div>
+                  <div className="truncate text-[11px] text-[var(--color-text-muted)]">{roleLine}</div>
+                  <div className="truncate text-[10.5px] text-[var(--color-text-muted)]" title={user.email}>
+                    {user.email}
+                  </div>
+                </div>
+              )}
             </div>
+
+            {/* Sign out */}
+            <button
+              type="button"
+              onClick={() => setConfirmSignOut(true)}
+              aria-label={isFil ? 'Mag-logout' : 'Sign Out'}
+              title={collapsed ? (isFil ? 'Mag-logout' : 'Sign Out') : undefined}
+              className={`btn-tactile flex items-center justify-center gap-2 rounded-[14px] border border-[var(--color-border-subtle)] text-[12px] font-semibold text-[var(--color-danger-ink)] transition-colors hover:border-[#dc2626]/40 hover:bg-[var(--color-danger-soft)] ${
+                collapsed ? 'h-10 w-10' : 'mt-3 h-[40px] w-full'
+              }`}
+            >
+              <LogOut className="h-4 w-4" strokeWidth={1.9} />
+              {!collapsed && <span>{isFil ? 'Mag-logout' : 'Sign Out'}</span>}
+            </button>
           </div>
         </aside>
 
@@ -695,6 +822,62 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
           ))}
         </AnimatePresence>
       </div>
+
+      {/* Sign-out confirmation */}
+      <AnimatePresence>
+        {confirmSignOut && (
+          <m.div
+            key="signout"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0f172a]/45 px-5 backdrop-blur-[2px]"
+            onClick={() => setConfirmSignOut(false)}
+          >
+            <m.div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="signout-title"
+              initial={{ opacity: 0, y: 10, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.97 }}
+              transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="liquid-glass-card-strong w-full max-w-[360px] rounded-[26px] p-6"
+            >
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)]">
+                <LogOut className="h-5 w-5" />
+              </div>
+              <h2 id="signout-title" className="mt-3 font-display text-[17px] font-semibold text-[var(--color-text-primary)]">
+                {isFil ? 'Mag-logout sa ALERTAYO?' : 'Sign out of ALERTAYO?'}
+              </h2>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--color-text-muted)]">
+                {isFil
+                  ? `Naka-sign in ka bilang ${user.name}. Kailangan mo ulit ang email at password para makapasok.`
+                  : `You're signed in as ${user.name}. You'll need your email and password to sign back in.`}
+              </p>
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setConfirmSignOut(false)}
+                  className="btn-tactile h-[40px] rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] px-4 text-[12.5px] font-semibold text-[var(--color-text-primary)]"
+                >
+                  {isFil ? 'Kanselahin' : 'Stay Signed In'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="btn-tactile inline-flex h-[40px] items-center gap-1.5 rounded-full bg-[#b91c1c] px-4 text-[12.5px] font-semibold text-white"
+                >
+                  <LogOut className="h-4 w-4" />
+                  {isFil ? 'Mag-logout' : 'Sign Out'}
+                </button>
+              </div>
+            </m.div>
+          </m.div>
+        )}
+      </AnimatePresence>
 
       <QuickGuideSheet open={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>

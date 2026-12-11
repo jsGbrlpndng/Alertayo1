@@ -319,6 +319,7 @@ export interface AuditLogEntry {
     | 'USER_STATUS_CHANGED'
     | 'MASTER_SHELTER_UPDATED'
     | 'AUDIT_CSV_EXPORTED'
+    | 'SMS_ALERT_SENT'
     | 'STAFF_SIGN_IN';
   targetCode: string;
   summary: string;
@@ -371,6 +372,25 @@ export interface PurokOption {
   code: string;
   /** Human label, e.g. "Purok 1". */
   label: string;
+  /** Residents registered for SMS alerts in this purok/zone. */
+  smsSubscribers?: number;
+  /** Of those, households with seniors, PWDs or infants. */
+  smsPriority?: number;
+}
+
+/** One SMS alert sent through the LGU SMS gateway (simulated in the prototype). */
+export interface SmsBlast {
+  id: string;
+  scope: 'barangay' | 'city';
+  /** Barangay id, or 'city' for CDRRMO city-wide blasts. */
+  barangayId: string;
+  audienceLabel: string;
+  recipients: number;
+  delivered: number;
+  failed: number;
+  text: string;
+  sentAt: string;
+  sentBy: string;
 }
 
 export interface BarangayWaterway {
