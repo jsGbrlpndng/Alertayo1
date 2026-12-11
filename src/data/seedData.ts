@@ -44,8 +44,8 @@ export const DEFAULT_CDRRMO_USER: StaffUser = {
 
 export const DEFAULT_SYSADMIN_USER: StaffUser = {
   id: 'usr-sysadmin-01',
-  name: 'Irish May N. Arabaca',
-  email: 'irish.may.arabaca@sanpedro.gov.ph',
+  name: 'Jose Gabriel Pendang',
+  email: 'jose.gabriel.pendang@sanpedro.gov.ph',
   role: 'system_admin',
   roleLabel: 'System Admin',
   barangayId: 'city-san-pedro',
@@ -56,8 +56,8 @@ export const DEFAULT_SYSADMIN_USER: StaffUser = {
 export const INITIAL_MANAGED_ACCOUNTS: ManagedLguAccount[] = [
   {
     id: 'acc-cuyab-tanod',
-    name: 'Jay Coballes',
-    email: 'jay.coballes@cuyab.sanpedro.gov.ph',
+    name: 'Kenshin Gerard Romulo',
+    email: 'kenshin.gerard.romulo@cuyab.sanpedro.gov.ph',
     role: 'tanod',
     roleScopeLabel: 'Tanod • Brgy. Cuyab',
     mobileRoleLabel: 'Tanod • Brgy. Cuyab',
@@ -133,8 +133,8 @@ export const INITIAL_MANAGED_ACCOUNTS: ManagedLguAccount[] = [
   },
   {
     id: 'acc-6',
-    name: 'Irish May N. Arabaca',
-    email: 'irish.may.arabaca@sanpedro.gov.ph',
+    name: 'Jose Gabriel Pendang',
+    email: 'jose.gabriel.pendang@sanpedro.gov.ph',
     role: 'system_admin',
     roleScopeLabel: 'System Admin • Citywide',
     mobileRoleLabel: 'System Admin • San Pedro',

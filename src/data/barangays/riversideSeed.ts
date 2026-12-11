@@ -268,7 +268,7 @@ export const RIVERSIDE_INITIAL_INCIDENTS: IncidentRecord[] = [
     officialRemarkFil:
       'Kritikal na ulat ng rescue — naghihintay ng agarang beripikasyon ng Tanod.',
     createdAt: '2026-12-07T14:09:00+08:00',
-    reporterName: 'Jose Gabriel Pendang',
+    reporterName: 'Irish May N. Arabaca',
     reporterPhone: '0917-220-4101',
     photoSizeKb: 185,
     milestones: [
@@ -339,7 +339,7 @@ export const RIVERSIDE_INITIAL_INCIDENTS: IncidentRecord[] = [
     officialRemarkFil:
       'Papunta na ang Team Alpha na may dalang bangka upang ilikas ang 5 miyembro ng pamilya sa Covered Court.',
     createdAt: '2026-12-07T14:14:00+08:00',
-    reporterName: 'Kenshin Gerard Romulo',
+    reporterName: 'Jay Coballes',
     reporterPhone: '0917-482-9910',
     photoSizeKb: 210,
     milestones: [
@@ -474,7 +474,7 @@ export const RIVERSIDE_INITIAL_INCIDENTS: IncidentRecord[] = [
     officialRemarkFil:
       'Papunta na ang Tanod Team Bravo sa Purok 3 na may dalang chainsaw at kagamitan. Tinatayang 8 minuto ang dating. Manatili sa loob ng bahay at lumayo sa mga kable.',
     createdAt: '2026-12-07T13:42:00+08:00',
-    reporterName: 'Jay Coballes',
+    reporterName: 'Kenshin Gerard Romulo',
     reporterPhone: '',
     milestones: [
       {
@@ -604,7 +604,7 @@ export const RIVERSIDE_INITIAL_INCIDENTS: IncidentRecord[] = [
     officialRemark: 'Drainage grate cleared by Tanod Patrol 2. Road passable and closed.',
     officialRemarkFil: 'Nalinis na ang kanal ng Tanod Patrol 2. Ligtas nang madaraanan.',
     createdAt: '2026-12-07T13:15:00+08:00',
-    reporterName: 'Irish May N. Arabaca',
+    reporterName: 'Jose Gabriel Pendang',
     reporterPhone: '0917-809-1122',
     milestones: [
       {

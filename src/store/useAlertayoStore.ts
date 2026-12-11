@@ -54,8 +54,8 @@ const DB_VERSION = 1;
 const QUEUE_STORE = 'offline_reports';
 const GOBAG_KEY = 'alertayo_gobag_v1';
 const PREFS_KEY = 'alertayo_prefs_v1';
-const STAFF_KEY = 'alertayo_staff_v2';
-const OPS_STATE_KEY = 'alertayo_ops_state_v5';
+const STAFF_KEY = 'alertayo_staff_v3';
+const OPS_STATE_KEY = 'alertayo_ops_state_v7';
 const ACTIVE_BRGY_KEY = 'alertayo_active_barangay_v1';
 
 /** Initial demo offline queue (device-level, belongs to the default barangay). */
@@ -1010,7 +1010,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
     get().pushToast({
       tone: 'info',
       title: 'Advisory Marked Superseded',
-      subtitle: 'Recorded immutably in RA 10173 audit trail.',
+      subtitle: 'Saved in the Activity Log.',
     });
   },
 
@@ -1190,7 +1190,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       get().pushToast({
         tone: 'danger',
         title: `${trackingCode} flagged as False Report`,
-        subtitle: 'Logged immutably in RA 10173 audit trail.',
+        subtitle: 'Saved in the Activity Log.',
       });
       return;
     }
@@ -1917,7 +1917,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
     get().pushToast({
       tone: 'success',
       title: `Account Created: ${nextAcc.name}`,
-      subtitle: `${nextAcc.roleScopeLabel} • Appended to RA 10173 audit log.`,
+      subtitle: `${nextAcc.roleScopeLabel} • Saved in the Activity Log.`,
     });
   },
 
@@ -2111,7 +2111,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
           role: 'SysAdmin',
           action: 'AUDIT_CSV_EXPORTED',
           targetCode: 'AUDIT-CSV',
-          summary: 'Exported Immutable RA 10173 Compliance Audit Log (.CSV)',
+          summary: 'Downloaded the Activity Log (spreadsheet)',
           ipAddress: '10.14.0.2',
         },
       ],

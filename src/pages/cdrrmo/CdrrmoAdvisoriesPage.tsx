@@ -140,7 +140,7 @@ export const CdrrmoAdvisoriesPage: React.FC = () => {
         level: (item.level === 'info' ? 'yellow' : item.level) as AlertLevel,
         sourceOrg: item.sourceOrg,
         timestamp: item.timestamp,
-        tag: item.readOnly ? 'Immutable' : 'Active',
+        tag: item.readOnly ? 'Locked' : 'Active',
         locked: item.readOnly,
         summary: isFil ? item.messageFil : item.messageEn,
       })),
@@ -223,7 +223,7 @@ export const CdrrmoAdvisoriesPage: React.FC = () => {
                   {previewLang === 'en' ? messageEn : messageFil}
                 </p>
                 <div className="mt-3.5 text-[10.5px] font-semibold text-[#fde68a] tabular-nums">
-                  {advisory.issuedDate} • {advisory.issuedTime} PHT • Immutable across all 27 barangays
+                  {advisory.issuedDate} • {advisory.issuedTime} PHT • Locked • Applies to all 27 barangays
                 </div>
               </div>
             </div>

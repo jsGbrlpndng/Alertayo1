@@ -84,7 +84,7 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
   const effectiveMobileSubline =
     mobileSubline ??
     (isSysAdmin
-      ? 'RA 10173 & Master Governance'
+      ? 'Accounts, Maps & Privacy'
       : isCdrrmo
         ? 'City Operations Hub • 27 Brgys'
         : isAdmin
@@ -107,12 +107,12 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
         },
         {
           to: '/admin/audit',
-          label: isFil ? 'Rekord ng Privacy' : 'RA 10173 Audit Log',
+          label: isFil ? 'Rekord ng Aktibidad' : 'Activity Log',
           isActive: location.pathname === '/admin/audit',
         },
         {
           to: '/admin/health',
-          label: isFil ? 'Kalusugan ng System' : 'System Health',
+          label: isFil ? 'Katayuan ng System' : 'System Status',
           isActive: location.pathname === '/admin/health',
         },
       ]

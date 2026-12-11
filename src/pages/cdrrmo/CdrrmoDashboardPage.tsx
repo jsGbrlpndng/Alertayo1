@@ -263,7 +263,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                   </td>
                   <td className="py-1.5">
                     {lb.criticalIncidents} Crit •{' '}
-                    {lb.waterCritical ? '1 Water Req' : 'Water Replenished'}
+                    {lb.waterCritical ? 'Low on Water' : 'Water OK'}
                   </td>
                 </tr>
               ))}
@@ -409,7 +409,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                     className="liquid-glass-card btn-tactile rounded-[24px] p-4 text-left"
                   >
                     <div className="flex items-center justify-between text-[11.5px] font-medium text-[var(--color-text-muted)]">
-                      <span>Augmentation</span>
+                      <span>Augmentation Requests</span>
                       <ArrowUpRight className="h-3.5 w-3.5 opacity-60" />
                     </div>
                     <div className="mt-1.5 flex items-baseline justify-between gap-1">
@@ -417,7 +417,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                         <AnimatedNumber value={openAugRequests.length} />
                       </span>
                       <span className="text-[10.5px] font-semibold text-[var(--color-warning-ink)]">
-                        {waterCriticalCount ? '1 Water Crit' : 'Water OK'}
+                        {waterCriticalCount ? `${waterCriticalCount} Low on Water` : 'Water OK'}
                       </span>
                     </div>
                   </button>
@@ -887,7 +887,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                     className="liquid-glass-card btn-tactile rounded-[26px] px-6 py-5 text-left hover:-translate-y-0.5"
                   >
                     <div className="flex items-center justify-between text-[12.5px] font-medium text-[var(--color-text-muted)]">
-                      <span>Augmentation Req</span>
+                      <span>Augmentation Requests</span>
                       <ArrowUpRight className="h-4 w-4 opacity-55" />
                     </div>
                     <div className="mt-2.5 flex items-baseline justify-between gap-2">
@@ -895,7 +895,9 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                         <AnimatedNumber value={openAugRequests.length} />
                       </span>
                       <span className="text-[11.5px] font-semibold text-[var(--color-warning-ink)]">
-                        {waterCriticalCount ? '1 Water Critical' : 'Water Adequate'}
+                        {waterCriticalCount
+                          ? `${waterCriticalCount} ${waterCriticalCount === 1 ? 'Brgy' : 'Brgys'} Low on Water`
+                          : 'Water Supply OK'}
                       </span>
                     </div>
                   </button>
@@ -984,7 +986,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                           </div>
                           <div className="text-[11.5px] font-semibold text-[var(--color-danger-ink)]">
                             {lb.criticalIncidents} High •{' '}
-                            {lb.waterCritical ? '1 Water Req' : 'Water OK'}
+                            {lb.waterCritical ? 'Low on Water' : 'Water OK'}
                           </div>
                         </button>
 
@@ -1428,12 +1430,12 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
 
                         <div className="flex items-center justify-between gap-2">
                           <dt className="font-medium text-[var(--color-text-muted)]">
-                            Pending Relief Req
+                            Augmentation Requests
                           </dt>
                           <dd className="font-semibold text-[var(--color-text-primary)]">
                             {waterCriticalCount
-                              ? '1 Critical (Water)'
-                              : `${openAugRequests.length} Active (OK)`}
+                              ? `${openAugRequests.length} Open • ${waterCriticalCount} Low on Water`
+                              : `${openAugRequests.length} Open`}
                           </dd>
                         </div>
 

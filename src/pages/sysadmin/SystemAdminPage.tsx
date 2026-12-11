@@ -21,6 +21,7 @@ import { BARANGAY_PROFILES } from '../../data/barangays';
 import { CITY_BARANGAYS } from '../../data/seedData';
 import type { AuditLogEntry, ManagedLguAccount, Shelter, StaffRole } from '../../types/domain';
 import { buildAuditLogCsv, triggerAuditCsvDownload } from '../../utils/exportAuditCsv';
+import { AUDIT_ACTION_LABELS } from '../../utils/auditLabels';
 
 const SPRING_PILL = { type: 'spring' as const, bounce: 0, duration: 0.34 };
 
@@ -37,16 +38,17 @@ function formatActionCode(action: AuditLogEntry['action']): {
   color: string;
   category: AuditFilter;
 } {
+  const label = AUDIT_ACTION_LABELS[action] ?? action;
   if (action === 'PII_ACCESSED') {
     return {
-      label: 'PII_VIEWED',
+      label,
       color: 'text-[#1d4ed8] dark:text-[#60a5fa]',
       category: 'pii',
     };
   }
   if (action === 'DUPLICATE_MERGED') {
     return {
-      label: 'DUPLICATE_MERGED',
+      label,
       color: 'text-[var(--color-warning-ink)]',
       category: 'dispatched',
     };
@@ -58,34 +60,34 @@ function formatActionCode(action: AuditLogEntry['action']): {
     action === 'ROUTE_PASSABILITY_UPDATED'
   ) {
     return {
-      label: action,
+      label,
       color: 'text-[var(--color-warning-ink)]',
       category: 'advisories',
     };
   }
   if (action === 'SITREP_EXPORTED' || action === 'AUDIT_CSV_EXPORTED') {
     return {
-      label: action,
+      label,
       color: 'text-[var(--color-success)]',
       category: 'pii',
     };
   }
   if (action === 'CDRRMO_ESCALATED' || action === 'AUGMENTATION_UPDATED') {
     return {
-      label: action === 'CDRRMO_ESCALATED' ? 'AUGMENTATION_SENT' : action,
+      label,
       color: 'text-[var(--color-danger-ink)]',
       category: 'dispatched',
     };
   }
   if (action === 'TEAM_DISPATCHED' || action === 'INCIDENT_VERIFIED' || action === 'INCIDENT_RESOLVED') {
     return {
-      label: action === 'TEAM_DISPATCHED' ? 'INCIDENT_DISPATCHED' : action,
+      label,
       color: 'text-[#1d4ed8] dark:text-[#60a5fa]',
       category: 'dispatched',
     };
   }
   return {
-    label: action,
+    label,
     color: 'text-[#7c3aed] dark:text-[#c4b5fd]',
     category: 'all',
   };
@@ -240,8 +242,8 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
   const pageTitle =
     section === 'health'
       ? isFil
-        ? 'Kalusugan ng System'
-        : 'System Health & Partitions'
+        ? 'Katayuan ng System'
+        : 'System Status'
       : isFil
         ? 'Pamamahala ng System'
         : 'System Governance';
@@ -249,7 +251,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
   return (
     <ResponderShell
       title={pageTitle}
-      mobileSubline={isFil ? 'Pamamahala at Privacy' : 'RA 10173 Governance'}
+      mobileSubline={isFil ? 'Pamamahala at Privacy' : 'Accounts, Maps & Privacy'}
     >
       {/* Mobile 3-Tab Segmented Switcher (Exact Penpot 05A 346x44 r=999) */}
       {section !== 'health' && (
@@ -258,7 +260,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
             [
               { id: 'users', label: 'Users & Roles', to: '/admin/system' },
               { id: 'master', label: 'Master Data', to: '/admin/master' },
-              { id: 'audit', label: 'Audit Log', to: '/admin/audit' },
+              { id: 'audit', label: 'Activity Log', to: '/admin/audit' },
             ] as const
           ).map((tab) => {
             const active = section === tab.id;
@@ -394,29 +396,29 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
             </div>
           </section>
 
-          {/* Right Card: RBAC & RA 10173 Guardrails (Desktop + Below on Mobile) */}
+          {/* Right Card: Access & Privacy Rules (Desktop + Below on Mobile) */}
           <section className="liquid-glass-card flex flex-col justify-between rounded-[28px] p-5 lg:rounded-[32px] lg:p-7">
             <div>
               <h2 className="font-display text-[17px] font-semibold text-[var(--color-text-primary)] lg:text-[18px]">
-                RBAC &amp; RA 10173 Guardrails
+                Access &amp; Privacy Rules
               </h2>
               <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--color-text-muted)]">
-                All account changes automatically append to the immutable audit trail.
+                Every account change is saved in the Activity Log.
               </p>
 
               <div className="mt-5 space-y-3.5">
                 {[
                   {
-                    title: 'Barangay Isolation',
-                    body: 'Tanods & Admins access only their assigned barangay_id PII.',
+                    title: 'Own Barangay Only',
+                    body: "Tanods and barangay admins can only see residents' details from their own barangay.",
                   },
                   {
-                    title: 'Zero-Login Residents',
-                    body: 'Public residents never require accounts to view or report.',
+                    title: 'No Sign-Up for Residents',
+                    body: 'Residents can view alerts and send reports without creating an account.',
                   },
                   {
-                    title: 'Immutable Timestamps',
-                    body: 'System Admins cannot alter or falsify incident timestamps.',
+                    title: "Report Times Can't Be Changed",
+                    body: 'No one, including the System Admin, can edit the time a report was received.',
                   },
                 ].map((rule) => (
                   <div
@@ -505,34 +507,34 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
             </div>
           </section>
 
-          {/* Right Card: GeoJSON Boundaries & Safe-Route Master */}
+          {/* Right Card: Barangay Boundary & Evacuation Routes */}
           <section className="liquid-glass-card rounded-[28px] p-5 lg:rounded-[32px] lg:p-8">
             <h2 className="font-display text-[16px] font-semibold text-[var(--color-text-primary)] lg:text-[19px]">
-              GeoJSON Boundaries &amp; Safe-Route Master
+              Barangay Boundary &amp; Evacuation Routes
             </h2>
             <p className="mt-1 text-[11.5px] text-[var(--color-text-muted)] lg:text-[12.5px]">
-              Partitioned by barangay_id for seamless scaling across all 27 San Pedro barangays.
+              The boundary and routes residents see on the Safe Map. Each barangay keeps its own set, so more of San Pedro&rsquo;s 27 barangays can be added.
             </p>
 
             <div className="mt-4 space-y-3.5 lg:mt-6 lg:space-y-4">
-              {/* Polygon Boundary Card */}
+              {/* Boundary Card */}
               <div className="rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4 lg:rounded-[20px] lg:p-5">
                 <div className="font-display text-[13.5px] font-semibold text-[var(--color-text-primary)] lg:text-[14.5px]">
-                  {barangay.shortLabel} Polygon ({barangay.puroks.length}{' '}
+                  {barangay.shortLabel} Boundary ({barangay.puroks.length}{' '}
                   {barangay.puroks[0]?.label.startsWith('Zone') ? 'Zones' : 'Puroks'})
                 </div>
                 <div className="mt-1 text-[11.5px] font-medium text-[var(--color-success)] lg:text-[12px]">
                   {barangay.map.boundary
-                    ? `${barangay.map.boundary.length - 1} vertices • OSM boundary`
-                    : 'Boundary pending'}
+                    ? 'Official boundary'
+                    : 'Boundary not yet drawn'}
                   {barangay.psgc ? ` • PSGC ${barangay.psgc}` : ''}
                   {barangay.population
-                    ? ` • ${barangay.population.count.toLocaleString()} pop (${barangay.population.year})`
+                    ? ` • ${barangay.population.count.toLocaleString()} residents (${barangay.population.year})`
                     : ''}
                 </div>
               </div>
 
-              {/* Live Safe-Route Polylines */}
+              {/* Evacuation Routes */}
               {safeRoutes.map((route) => {
                 const statusColor =
                   route.status === 'passable'
@@ -542,10 +544,10 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                       : 'text-[var(--color-danger-ink)]';
                 const styleTag =
                   route.status === 'passable'
-                    ? 'Solid Green Polyline'
+                    ? 'Safe Route'
                     : route.status === 'caution'
-                      ? 'Dashed Amber Polyline'
-                      : 'Dotted Red Polyline';
+                      ? 'Use with Caution'
+                      : 'Avoid';
 
                 return (
                   <div
@@ -556,7 +558,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                       {route.name}
                     </div>
                     <div className={`mt-1 text-[11.5px] font-medium lg:text-[12px] ${statusColor}`}>
-                      Target: {route.destination} • {styleTag}
+                      Goes to: {route.destination} • {styleTag}
                     </div>
                   </div>
                 );
@@ -567,17 +569,21 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
       )}
 
       {/* ====================================================================
-          SECTION 14C: IMMUTABLE RA 10173 AUDIT LOG (/admin/audit)
+          SECTION 14C: ACTIVITY LOG / AUDIT TRAIL (/admin/audit)
           ==================================================================== */}
       {section === 'audit' && (
         <section className="liquid-glass-card mt-4 rounded-[28px] p-5 lg:mt-0 lg:rounded-[32px] lg:p-8">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
             <div>
               <h2 className="font-display text-[16px] font-semibold text-[var(--color-text-primary)] lg:text-[20px]">
-                Immutable RA 10173 Compliance Audit Log
+                Activity Log (Audit Trail)
               </h2>
               <p className="mt-1 text-[11.5px] text-[var(--color-text-muted)] lg:text-[12.5px]">
-                Append-only ledger • Filterable by user, action type, and search • Zero edit or delete permissions.
+                Every staff action is recorded here with who did it and when. Supports Data Privacy Act (RA 10173) compliance.
+              </p>
+              <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--color-success)] lg:text-[12px]">
+                <Lock className="h-3 w-3" />
+                Entries are locked and can&rsquo;t be edited or deleted.
               </p>
             </div>
 
@@ -587,7 +593,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
               className="btn-tactile flex h-[38px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-[var(--color-success-soft)] px-4 text-[12px] font-semibold text-[var(--color-success)]"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>Export Audit CSV</span>
+              <span>Download Activity Log</span>
             </button>
           </div>
 
@@ -597,7 +603,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
               {(
                 [
                   { id: 'all', label: 'All Actions' },
-                  { id: 'pii', label: 'PII Viewed' },
+                  { id: 'pii', label: 'Personal Info & Downloads' },
                   { id: 'dispatched', label: 'Dispatched' },
                   { id: 'advisories', label: 'Advisories' },
                 ] as const
@@ -626,39 +632,34 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                 type="search"
                 value={auditQuery}
                 onChange={(e) => setAuditQuery(e.target.value)}
-                placeholder="Search officer, code, action…"
-                aria-label="Search audit log"
+                placeholder="Search name, report code, action…"
+                aria-label="Search activity log"
                 className="h-[36px] w-full rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] pl-9 pr-4 text-[12px] text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30"
               />
             </div>
           </div>
 
           {/* Desktop 5-Column Header */}
-          <div className="mt-5 hidden grid-cols-[0.95fr_1.15fr_1.1fr_1.85fr_0.7fr] items-center rounded-[10px] bg-[var(--color-surface-subtle)] px-5 py-2.5 text-[10px] font-bold tracking-wider text-[var(--color-text-muted)] uppercase lg:grid">
-            <span>TIMESTAMP (PHT)</span>
-            <span>ACTOR &amp; ROLE</span>
-            <span>ACTION TYPE</span>
-            <span>TARGET &amp; SUMMARY</span>
-            <span className="text-right">INTEGRITY</span>
+          <div className="mt-5 hidden grid-cols-[0.95fr_1.15fr_1.2fr_2.2fr] items-center rounded-[10px] bg-[var(--color-surface-subtle)] px-5 py-2.5 text-[10px] font-bold tracking-wider text-[var(--color-text-muted)] uppercase lg:grid">
+            <span>DATE &amp; TIME</span>
+            <span>STAFF &amp; ROLE</span>
+            <span>ACTION</span>
+            <span>DETAILS</span>
           </div>
 
-          {/* Append-Only Audit Ledger Rows */}
+          {/* Activity Log Rows */}
           <div className="mt-3.5 space-y-3">
             {filteredLogs.slice(0, 14).map((entry) => {
               const meta = formatActionCode(entry.action);
               return (
                 <div
                   key={entry.id}
-                  className="rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4 lg:grid lg:grid-cols-[0.95fr_1.15fr_1.1fr_1.85fr_0.7fr] lg:items-center lg:gap-3 lg:rounded-[16px] lg:px-5 lg:py-4"
+                  className="rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4 lg:grid lg:grid-cols-[0.95fr_1.15fr_1.2fr_2.2fr] lg:items-center lg:gap-3 lg:rounded-[16px] lg:px-5 lg:py-4"
                 >
                   {/* Mobile Top Row */}
                   <div className="flex items-center justify-between gap-2 lg:hidden">
                     <span className={`text-[11.5px] font-bold ${meta.color}`}>
                       {meta.label}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--color-text-muted)]">
-                      <Lock className="h-3 w-3" />
-                      Locked
                     </span>
                   </div>
 
@@ -684,15 +685,10 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                   <div className="mt-1 text-[11.5px] text-[var(--color-text-muted)] lg:mt-0 lg:text-[12px] lg:text-[var(--color-text-primary)]">
                     {entry.summary}
                     <span className="mt-0.5 block text-[10.5px] text-[var(--color-text-muted)] tabular-nums lg:hidden">
-                      {entry.timestamp} • {entry.ipAddress ? `IP ${entry.ipAddress}` : entry.targetCode}
+                      Dec 07 • {entry.timestamp} • {entry.targetCode}
                     </span>
                   </div>
 
-                  {/* Desktop Immutable Seal */}
-                  <div className="hidden items-center justify-end gap-1 text-[11.5px] font-semibold text-[var(--color-success)] lg:flex">
-                    <Lock className="h-3 w-3" />
-                    <span>Immutable</span>
-                  </div>
                 </div>
               );
             })}
@@ -701,71 +697,71 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
       )}
 
       {/* ====================================================================
-          SECTION 4: SYSTEM HEALTH & MULTI-BARANGAY PARTITIONS (/admin/health)
+          SECTION 4: SYSTEM STATUS (/admin/health)
           ==================================================================== */}
       {section === 'health' && (
         <div className="mt-4 space-y-5 lg:mt-0 lg:space-y-6">
-          {/* 4-Tile Platform Telemetry Strip */}
+          {/* 4-Tile Status Strip */}
           <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4 lg:gap-5">
             <div className="liquid-glass-card rounded-[24px] p-4 lg:p-6">
               <div className="text-[11.5px] font-medium text-[var(--color-text-muted)]">
-                PWA Shell Budget
+                Active Accounts
               </div>
               <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-1.5 gap-y-0.5">
                 <span className="whitespace-nowrap font-display text-[22px] font-bold text-[var(--color-text-primary)] tabular-nums lg:text-[28px]">
-                  144 KB
+                  {managedAccounts.filter((a) => a.status === 'Active').length}
                 </span>
                 <span className="whitespace-nowrap text-[10px] font-semibold text-[var(--color-success)]">
-                  ≤150 KB OK
+                  of {managedAccounts.length} staff
                 </span>
               </div>
             </div>
 
             <div className="liquid-glass-card rounded-[24px] p-4 lg:p-6">
               <div className="text-[11.5px] font-medium text-[var(--color-text-muted)]">
-                GeoJSON Vector Pack
+                Live Barangays
               </div>
               <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-1.5 gap-y-0.5">
                 <span className="whitespace-nowrap font-display text-[22px] font-bold text-[var(--color-text-primary)] tabular-nums lg:text-[28px]">
-                  18 KB
+                  {BARANGAY_PROFILES.length}
                 </span>
                 <span className="whitespace-nowrap text-[10px] font-semibold text-[#1d4ed8] dark:text-[#60a5fa]">
-                  Offline OK
+                  of 27 in San Pedro
                 </span>
               </div>
             </div>
 
             <div className="liquid-glass-card rounded-[24px] p-4 lg:p-6">
               <div className="text-[11.5px] font-medium text-[var(--color-text-muted)]">
-                Audit Ledger Rows
+                Activity Log Entries
               </div>
               <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-1.5 gap-y-0.5">
                 <span className="whitespace-nowrap font-display text-[22px] font-bold text-[var(--color-text-primary)] tabular-nums lg:text-[28px]">
                   {auditLogs.length}
                 </span>
                 <span className="whitespace-nowrap text-[10px] font-semibold text-[#7c3aed] dark:text-[#c4b5fd]">
-                  Append-Only
+                  Recorded
                 </span>
               </div>
             </div>
 
             <div className="liquid-glass-card rounded-[24px] p-4 lg:p-6">
               <div className="text-[11.5px] font-medium text-[var(--color-text-muted)]">
-                IndexedDB Queue
+                Reports Waiting to Send
               </div>
               <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-1.5 gap-y-0.5">
                 <span className="whitespace-nowrap font-display text-[22px] font-bold text-[var(--color-text-primary)] tabular-nums lg:text-[28px]">
                   {offlineQueue.length}
                 </span>
                 <span className="whitespace-nowrap text-[10px] font-semibold text-[var(--color-success)]">
-                  FIFO Ready
+                  {offlineQueue.length ? 'Sends when online' : 'All sent'}
                 </span>
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* Security & RBAC Posture */}
+            {/* Security & Privacy Protections */}
             <section className="liquid-glass-card rounded-[28px] p-5 lg:rounded-[32px] lg:p-7">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f5f3ff] text-[#6d28d9] dark:bg-[#7c3aed]/20 dark:text-[#c4b5fd]">
@@ -773,20 +769,20 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                 </div>
                 <div>
                   <h2 className="font-display text-[17px] font-semibold text-[var(--color-text-primary)]">
-                    Security &amp; RBAC Enforcement
+                    Security &amp; Privacy Protections
                   </h2>
                   <p className="text-[11.5px] text-[var(--color-text-muted)]">
-                    Active system-level RA 10173 privacy guardrails
+                    How the system protects residents&rsquo; information
                   </p>
                 </div>
               </div>
 
               <ul className="mt-4 space-y-2.5 text-[12.5px]">
                 {[
-                  'Strict Role Namespace Isolation (/barangay, /bdrrmc, /cdrrmo, /admin)',
-                  'Argon2id Password Hashing + Hardware MFA Enforcement',
-                  'RA 10173 Zero-PII Public Projection on /, /map, /track & SitRep CSV',
-                  'Immutable Append-Only Audit Ledger (Zero Edit / Delete Endpoints)',
+                  'Each role only opens its own pages (Tanod, BDRRMC, CDRRMO, System Admin)',
+                  'Only staff accounts created by the System Admin can sign in',
+                  "Public pages, the Safe Map, report tracking and city reports never show residents' names or phone numbers",
+                  "The Activity Log can't be edited or deleted",
                 ].map((item) => (
                   <li
                     key={item}
@@ -799,7 +795,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
               </ul>
             </section>
 
-            {/* Multi-Barangay Scaling Matrix */}
+            {/* Barangays in ALERTAYO */}
             <section className="liquid-glass-card rounded-[28px] p-5 lg:rounded-[32px] lg:p-7">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--color-info-soft)] text-[#1d4ed8] dark:text-[#60a5fa]">
@@ -807,10 +803,10 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                 </div>
                 <div>
                   <h2 className="font-display text-[17px] font-semibold text-[var(--color-text-primary)]">
-                    27-Barangay Partition Registry
+                    Barangays in ALERTAYO
                   </h2>
                   <p className="text-[11.5px] text-[var(--color-text-muted)]">
-                    Multi-tenant barangay_id isolation for San Pedro, Laguna
+                    San Pedro, Laguna &bull; each barangay&rsquo;s data is kept separate
                   </p>
                 </div>
               </div>
@@ -818,23 +814,23 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
               <div className="mt-4 space-y-2.5">
                 {[
                   ...BARANGAY_PROFILES.map((p) => ({
-                    name: `${p.id} (${p.coverage === 'primary' ? 'Primary • Live' : 'Live'})`,
+                    name: `${p.shortLabel} (${p.coverage === 'primary' ? 'Primary • Live' : 'Live'})`,
                     meta: `${(p.id === barangay.id ? shelters : p.seed.shelters).length} Shelters • ${
                       (p.id === barangay.id ? safeRoutes : p.seed.safeRoutes).length
                     } Safe Routes • ${p.puroks.length} ${p.puroks[0]?.label.startsWith('Zone') ? 'Zones' : 'Puroks'}`,
-                    badge: p.coverage === 'primary' ? 'PRIMARY' : 'ACTIVE',
+                    badge: p.coverage === 'primary' ? 'PRIMARY' : 'LIVE',
                     tone: 'bg-[var(--color-success-soft)] text-[var(--color-success)]',
                   })),
                   {
-                    name: CITY_BARANGAYS.map((b) => b.id).join(' & '),
-                    meta: 'City Rollup Connected • Lakeshore Corridor Ready',
-                    badge: 'CITY SYNCED',
+                    name: CITY_BARANGAYS.map((b) => b.name.replace(/^Barangay /, '')).join(', ').replace(/, ([^,]*)$/, ' & $1'),
+                    meta: 'Included in city totals for CDRRMO',
+                    badge: 'CITY VIEW',
                     tone: 'bg-[var(--color-info-soft)] text-[#1d4ed8] dark:text-[#60a5fa]',
                   },
                   {
-                    name: `${27 - BARANGAY_PROFILES.length - CITY_BARANGAYS.length} Additional San Pedro Barangays`,
-                    meta: 'Partition schema & RBAC templates provisioned',
-                    badge: 'READY TO SCALE',
+                    name: `${27 - BARANGAY_PROFILES.length - CITY_BARANGAYS.length} More San Pedro Barangays`,
+                    meta: 'Ready to be added',
+                    badge: 'NOT YET ADDED',
                     tone: 'bg-[#f5f3ff] text-[#6d28d9] dark:bg-[#7c3aed]/20 dark:text-[#c4b5fd]',
                   },
                 ].map((row) => (
@@ -911,7 +907,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                     required
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    placeholder="e.g. Kenshin Gerard Romulo"
+                    placeholder="e.g. Jay Coballes"
                     className="mt-1 h-[44px] w-full rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] px-3.5 text-[13px] text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30"
                   />
                 </div>
@@ -931,7 +927,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-[11.5px] font-semibold text-[var(--color-text-muted)]">
-                      RBAC Role
+                      Role
                     </label>
                     <select
                       value={newRole}
@@ -1043,7 +1039,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                 </div>
                 <div>
                   <label className="text-[11.5px] font-semibold text-[var(--color-text-muted)]">
-                    Barangay Partition Scope
+                    Assigned Barangay
                   </label>
                   <select
                     value={editBrgy}

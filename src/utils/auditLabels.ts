@@ -1,0 +1,30 @@
+import type { AuditLogEntry } from '../types/domain';
+
+/** Plain-language names for each Activity Log action, shown on screen and in downloads. */
+export const AUDIT_ACTION_LABELS: Record<AuditLogEntry['action'], string> = {
+  INCIDENT_LOGGED: 'Report Received',
+  CLUSTER_FLAGGED: 'Similar Reports Flagged',
+  PII_ACCESSED: 'Viewed Contact Details',
+  DUPLICATE_MERGED: 'Duplicate Reports Merged',
+  INCIDENT_VERIFIED: 'Report Verified',
+  TEAM_DISPATCHED: 'Team Dispatched',
+  INCIDENT_RESOLVED: 'Report Resolved',
+  FALSE_REPORT_FLAGGED: 'Marked as False Report',
+  ASSISTED_INTAKE_CREATED: 'Walk-in Report Filed',
+  SHELTER_UPDATED: 'Shelter Updated',
+  RELIEF_STOCK_UPDATED: 'Relief Stock Updated',
+  RELIEF_DISTRIBUTED: 'Relief Handed Out',
+  CDRRMO_ESCALATED: 'Augmentation Request Sent',
+  ADVISORY_PUBLISHED: 'Advisory Published',
+  ADVISORY_SUPERSEDED: 'Advisory Replaced',
+  CITY_ADVISORY_PUBLISHED: 'City Advisory Published',
+  ROUTE_PASSABILITY_UPDATED: 'Route Status Updated',
+  AUGMENTATION_UPDATED: 'Augmentation Request Updated',
+  SITREP_EXPORTED: 'Situation Report Downloaded',
+  USER_ACCOUNT_CREATED: 'Account Created',
+  USER_ROLE_UPDATED: 'Role Changed',
+  USER_STATUS_CHANGED: 'Account Status Changed',
+  MASTER_SHELTER_UPDATED: 'Shelter Details Edited',
+  AUDIT_CSV_EXPORTED: 'Activity Log Downloaded',
+  STAFF_SIGN_IN: 'Signed In',
+};

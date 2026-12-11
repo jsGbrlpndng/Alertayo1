@@ -179,12 +179,12 @@ function getGuideForPath(pathname: string): GuideContent {
       stepsEn: [
         'Use "Users & Roles" to add official LGU staff, edit their role/barangay scope, or suspend lost accounts.',
         'Use "Master Data" to update official shelter capacities and coordinates — changes update across all maps immediately.',
-        'Use "Audit Log" to review or export the tamper-proof RA 10173 privacy log. No one can edit or erase audit history.',
+        'Use "Activity Log" to see or download the record of every staff action. Entries are locked: no one can edit or erase them (Data Privacy Act, RA 10173).',
       ],
       stepsFil: [
         'Sa "Users & Roles", magdagdag ng opisyal na account ng LGU, magpalit ng tungkulin, o mag-suspend ng account.',
         'Sa "Master Data", i-update ang opisyal na kapasidad ng mga evacuation center — kusang mag-uupdate sa lahat ng mapa.',
-        'Sa "Audit Log", suriin o i-download ang rekord ng RA 10173 — hindi ito puwedeng burahin o baguhin ninuman.',
+        'Sa "Activity Log", tingnan o i-download ang rekord ng bawat aksyon ng staff — hindi ito puwedeng burahin o baguhin ninuman (RA 10173).',
       ],
     };
   }

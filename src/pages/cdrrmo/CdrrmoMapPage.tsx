@@ -49,7 +49,7 @@ export const CdrrmoMapPage: React.FC = () => {
       alertLevel: b.ops.advisory.level,
       evacuees: b.evacuees,
       capacity: b.capacity,
-      escalationsLabel: `${b.criticalIncidents} Crit • ${b.waterCritical ? '1 Water Req' : 'Water OK'}`,
+      escalationsLabel: `${b.criticalIncidents} Crit • ${b.waterCritical ? 'Low on Water' : 'Water OK'}`,
       isLivePilot: true,
     })),
     ...CITY_BARANGAYS.map((b) => ({
