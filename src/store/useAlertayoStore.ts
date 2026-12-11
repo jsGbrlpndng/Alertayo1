@@ -37,6 +37,7 @@ import type {
   PriorityFlag,
   PublicIncidentView,
   ReliefDistributionEntry,
+  ReliefStatus,
   ReliefStockItem,
   RoadAuditEntry,
   RoutePassability,
@@ -176,6 +177,17 @@ function nowTimeLabel() {
     hour: 'numeric',
     minute: '2-digit',
   });
+}
+
+/** Demo stock quantity shown for each stock level. */
+function reliefQtyForStatus(itemId: string, status: ReliefStatus): string {
+  if (itemId === 'rs-water') {
+    return status === 'critical' ? '15 gallons' : status === 'low' ? '30 gallons' : '65 gallons';
+  }
+  if (itemId === 'rs-food') {
+    return status === 'critical' ? '25 packs' : status === 'low' ? '75 packs' : '180 packs';
+  }
+  return status === 'critical' ? '10 units' : status === 'low' ? '35 units' : '120 units';
 }
 
 function computeShelterStatus(occupancy: number, capacity: number): ShelterStatus {
@@ -395,6 +407,8 @@ interface AlertayoState {
   adjustShelterOccupancy: (shelterId: string, delta: number) => void;
   setShelterOccupancy: (shelterId: string, occupancy: number) => void;
   cycleReliefStockStatus: (itemId: string, shelterId?: string) => void;
+  /** Set a relief item's stock level directly (no toast — the row itself shows the change). */
+  setReliefStockStatus: (itemId: string, shelterId: string, status: ReliefStatus) => void;
   logReliefDistribution: (payload: {
     shelterId: string;
     itemId: string;
@@ -1444,18 +1458,13 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       ],
     }));
 
-    const changeLabel =
-      appliedDelta > 0
-        ? lang === 'fil'
-          ? `+${appliedDelta} dumating sa ${before.shortName}`
-          : `+${appliedDelta} added to ${before.shortName}`
-        : lang === 'fil'
-          ? `${appliedDelta} umalis sa ${before.shortName}`
-          : `${appliedDelta} left ${before.shortName}`;
+    /* The counter updates in place, so only speak up when the shelter changes band
+       (Open / Nearly Full / Full) — that's what residents and the city see. */
+    if (!flippedMsg) return;
 
     get().pushToast({
-      tone: flippedMsg ? 'warning' : 'info',
-      title: flippedMsg ?? changeLabel,
+      tone: 'warning',
+      title: flippedMsg,
       subtitle:
         lang === 'fil'
           ? `Ngayon: ${nextOccFinal} / ${before.capacity} katao • Naka-sync sa mapa.`
@@ -1489,28 +1498,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
         : prevStatus === 'low'
           ? 'critical'
           : 'adequate';
-    const qtyByStatus = (id: string, status: 'adequate' | 'low' | 'critical') => {
-      if (id === 'rs-water') {
-        return status === 'critical'
-          ? '15 gallons'
-          : status === 'low'
-            ? '30 gallons'
-            : '65 gallons';
-      }
-      if (id === 'rs-food') {
-        return status === 'critical'
-          ? '25 packs'
-          : status === 'low'
-            ? '75 packs'
-            : '180 packs';
-      }
-      return status === 'critical'
-        ? '10 units'
-        : status === 'low'
-          ? '35 units'
-          : '120 units';
-    };
-    const nextQty = qtyByStatus(itemId, nextStatus);
+    const nextQty = reliefQtyForStatus(itemId, nextStatus);
     const actorName = staffUser?.name || DEFAULT_TANOD_USER.name;
     const timeLabel = nowTimeLabel();
 
@@ -1578,6 +1566,34 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
         });
       },
     });
+  },
+
+  setReliefStockStatus: (itemId, shelterId, nextStatus) => {
+    const { reliefStockByShelter, shelters, staffUser } = get();
+    const shelterList = reliefStockByShelter[shelterId] ?? get().reliefStock;
+    const target = shelterList.find((item) => item.id === itemId);
+    if (!target || target.status === nextStatus) return;
+    const shelterName = shelters.find((s) => s.id === shelterId)?.shortName ?? shelterId;
+    const nextQty = reliefQtyForStatus(itemId, nextStatus);
+    const updatedShelterStock = shelterList.map((it) =>
+      it.id === itemId ? { ...it, status: nextStatus, quantityLabel: nextQty } : it,
+    );
+    set((s) => ({
+      reliefStockByShelter: { ...s.reliefStockByShelter, [shelterId]: updatedShelterStock },
+      reliefStock: shelterId === 'shelter-covered-court' ? updatedShelterStock : s.reliefStock,
+      auditLogs: [
+        ...s.auditLogs,
+        {
+          id: `aud-rs-${Date.now()}`,
+          timestamp: nowTimeLabel(),
+          actor: staffUser?.name || DEFAULT_TANOD_USER.name,
+          role: staffUser?.roleLabel || 'Tanod',
+          action: 'RELIEF_STOCK_UPDATED',
+          targetCode: itemId.toUpperCase(),
+          summary: `${shelterName} • ${target.name} updated: ${target.status.toUpperCase()} → ${nextStatus.toUpperCase()} (${nextQty})`,
+        },
+      ],
+    }));
   },
 
   logReliefDistribution: ({ shelterId, itemId, quantity, recipientNote }) => {

@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, m } from 'motion/react';
 import {
   Activity,
+  ChevronLeft,
   CloudSun,
   FileText,
   HelpCircle,
@@ -19,7 +20,6 @@ import {
   Radio,
   RotateCcw,
   ScrollText,
-  ShieldCheck,
   Sun,
   Tent,
   Truck,
@@ -32,7 +32,6 @@ import type { LucideIcon } from 'lucide-react';
 import { AppMark } from '../brand/AppMark';
 import { BarangaySwitcher } from '../barangay/BarangaySwitcher';
 import { useActiveBarangay } from '../../hooks/useActiveBarangay';
-import { getIncidentSpotlight } from '../../utils/incidentSpotlight';
 import { AtmosphericBackdrop } from '../atmosphere/AtmosphericBackdrop';
 import { QuickGuideSheet } from '../accessibility/QuickGuideSheet';
 import {
@@ -46,6 +45,8 @@ interface ResponderShellProps {
   title: string;
   mobileSubline?: string;
   headerCenter?: React.ReactNode;
+  /** Shows a "← label" link above the title, for drill-down screens (e.g. an incident opened from the queue). */
+  backTo?: { to: string; label: string };
   children: React.ReactNode;
 }
 
@@ -56,6 +57,7 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
   title,
   mobileSubline,
   headerCenter,
+  backTo,
   children,
 }) => {
   const location = useLocation();
@@ -99,7 +101,6 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
 
   const barangay = useActiveBarangay();
   const shellIncidents = useAlertayoStore((st) => st.incidents);
-  const focusCode = getIncidentSpotlight(shellIncidents).focus?.trackingCode ?? '';
   const isSysAdminRoute = location.pathname.startsWith('/admin');
   const isCdrrmoRoute = location.pathname.startsWith('/cdrrmo');
   const isBdrrmcRoute = location.pathname.startsWith('/bdrrmc');
@@ -191,8 +192,7 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
             {
               title: isFil ? 'Tumugon' : 'Respond',
               items: [
-                { to: '/bdrrmc/dashboard', label: isFil ? 'Mga Ulat' : 'Incident Queue', icon: Inbox, isActive: path === '/bdrrmc/dashboard', badge: newReportCount },
-                { to: `/bdrrmc/incidents/${focusCode}`, label: isFil ? 'Suriin at Magpadala' : 'Verify & Dispatch', icon: ShieldCheck, isActive: path.startsWith('/bdrrmc/incidents') },
+                { to: '/bdrrmc/dashboard', label: isFil ? 'Mga Ulat' : 'Incident Queue', icon: Inbox, isActive: path === '/bdrrmc/dashboard' || path.startsWith('/bdrrmc/incidents'), badge: newReportCount },
                 { to: '/bdrrmc/assisted-intake', label: isFil ? 'Walk-In / Radyo' : 'Walk-In / Radio', icon: Radio, isActive: path === '/bdrrmc/assisted-intake' },
               ],
             },
@@ -209,8 +209,7 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
             {
               title: isFil ? 'Tumugon' : 'Respond',
               items: [
-                { to: '/barangay/dashboard', label: isFil ? 'Mga Ulat' : 'Incident Queue', icon: Inbox, isActive: path === '/barangay/dashboard', badge: newReportCount },
-                { to: `/barangay/incidents/${focusCode}`, label: isFil ? 'Suriin at Magpadala' : 'Verify & Dispatch', icon: ShieldCheck, isActive: path.startsWith('/barangay/incidents') },
+                { to: '/barangay/dashboard', label: isFil ? 'Mga Ulat' : 'Incident Queue', icon: Inbox, isActive: path === '/barangay/dashboard' || path.startsWith('/barangay/incidents'), badge: newReportCount },
                 { to: '/barangay/assisted-intake', label: isFil ? 'Walk-In / Radyo' : 'Walk-In / Radio', icon: Radio, isActive: path === '/barangay/assisted-intake' },
               ],
             },
@@ -297,7 +296,9 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
             {
               to: '/bdrrmc/dashboard',
               label: isFil ? 'Ulat' : 'Queue',
-              isActive: location.pathname === '/bdrrmc/dashboard',
+              isActive:
+                location.pathname === '/bdrrmc/dashboard' ||
+                location.pathname.startsWith('/bdrrmc/incidents'),
             },
             {
               to: '/bdrrmc/shelters',
@@ -319,12 +320,9 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
             {
               to: '/barangay/dashboard',
               label: isFil ? 'Ulat' : 'Queue',
-              isActive: location.pathname === '/barangay/dashboard',
-            },
-            {
-              to: `/barangay/incidents/${focusCode}`,
-              label: isFil ? 'Suriin' : 'Verify',
-              isActive: location.pathname.startsWith('/barangay/incidents'),
+              isActive:
+                location.pathname === '/barangay/dashboard' ||
+                location.pathname.startsWith('/barangay/incidents'),
             },
             {
               to: '/barangay/assisted-intake',
@@ -654,9 +652,20 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
         <div className="min-w-0 flex-1">
           {/* Desktop Top Header Row */}
           <header className="mb-6 hidden items-center justify-between gap-4 pl-1 pt-2 lg:flex">
-            <h1 className="font-display text-[25px] font-semibold tracking-[-0.02em] text-white drop-shadow-[0_1px_3px_rgba(15,45,74,0.3)]">
-              {title}
-            </h1>
+            <div className="min-w-0">
+              {backTo && (
+                <NavLink
+                  to={backTo.to}
+                  className="btn-tactile mb-1 inline-flex items-center gap-1 rounded-full text-[12.5px] font-semibold text-white/85 hover:text-white"
+                >
+                  <ChevronLeft className="h-4 w-4" strokeWidth={2.2} />
+                  <span>{backTo.label}</span>
+                </NavLink>
+              )}
+              <h1 className="font-display text-[25px] font-semibold tracking-[-0.02em] text-white drop-shadow-[0_1px_3px_rgba(15,45,74,0.3)]">
+                {title}
+              </h1>
+            </div>
 
             {headerCenter && <div className="shrink-0">{headerCenter}</div>}
 

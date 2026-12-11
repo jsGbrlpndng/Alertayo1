@@ -1,14 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, m } from 'motion/react';
 import {
   AlertTriangle,
+  ArrowRight,
   Camera,
+  Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   GitMerge,
   Lock,
   Phone,
+  Send,
   ShieldAlert,
   X,
 } from 'lucide-react';
@@ -16,10 +20,23 @@ import { ResponderShell } from '../../components/layout/ResponderShell';
 import { RESPONSE_TEAMS } from '../../data/seedData';
 import { getIncidentSpotlight } from '../../utils/incidentSpotlight';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
+import type { ResponseTeam } from '../../types/domain';
+
+/** Dispatchable teams. `value` is the label saved on the incident. */
+const TEAM_OPTIONS: { value: string; team: ResponseTeam | undefined }[] = [
+  { value: 'Tanod Rescue Team Alpha (Boat Ready)', team: RESPONSE_TEAMS.find((t) => t.id === 'team-alpha') },
+  { value: 'Tanod Rescue Team Bravo', team: RESPONSE_TEAMS.find((t) => t.id === 'team-bravo') },
+  { value: 'CDRRMO Rescue 02', team: RESPONSE_TEAMS.find((t) => t.id === 'team-cdrrmo-02') },
+];
+const DEFAULT_TEAM =
+  TEAM_OPTIONS.find((o) => o.team?.availability === 'Available')?.value ?? TEAM_OPTIONS[0].value;
+
+type Stage = 'verify' | 'dispatch' | 'resolve' | 'closed';
 
 export const IncidentTriagePage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
+  const navigate = useNavigate();
   const {
     lang,
     staffUser,
@@ -33,6 +50,9 @@ export const IncidentTriagePage: React.FC = () => {
   const isFil = lang === 'fil';
   const isTanodPortal =
     location.pathname.startsWith('/barangay') && staffUser?.role !== 'barangay_admin';
+  const portalPrefix = location.pathname.startsWith('/bdrrmc') ? '/bdrrmc' : '/barangay';
+  const queuePath = `${portalPrefix}/dashboard`;
+  const queueLabel = isFil ? 'Bumalik sa Mga Ulat' : 'Back to Incident Queue';
 
   const focusCode = getIncidentSpotlight(incidents).focus?.trackingCode ?? '';
   const targetCode = (id || focusCode).toUpperCase();
@@ -44,10 +64,15 @@ export const IncidentTriagePage: React.FC = () => {
     (i) => i.trackingCode === incident.duplicateCandidateCode,
   );
 
-  const [selectedTeam, setSelectedTeam] = useState(
-    incident.assignedTeam || 'Tanod Rescue Team Alpha (Boat Ready)',
-  );
+  const initialTeam = (code?: string) =>
+    code && TEAM_OPTIONS.some((o) => o.value === code) ? code : DEFAULT_TEAM;
+
+  const [selectedTeam, setSelectedTeam] = useState(initialTeam(incident.assignedTeam));
   const [remark, setRemark] = useState(incident.officialRemark);
+  const [noteOpen, setNoteOpen] = useState(false);
+  /* Closing note starts empty so staff write what actually happened. */
+  const [closingNote, setClosingNote] = useState('');
+  const [confirmFalse, setConfirmFalse] = useState(false);
   const [showPhotoModal, setShowPhotoModal] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -55,21 +80,38 @@ export const IncidentTriagePage: React.FC = () => {
     incident.status === 'dispatched' || incident.status === 'resolved';
   const isResolved = incident.status === 'resolved';
 
+  /* One clear next step per status. Tanod can't verify, so they go straight to dispatch. */
+  const stage: Stage = isResolved
+    ? 'closed'
+    : incident.status === 'dispatched'
+      ? 'resolve'
+      : incident.status === 'verified' || isTanodPortal
+        ? 'dispatch'
+        : 'verify';
+
   useEffect(() => {
-    setSelectedTeam(incident.assignedTeam || 'Tanod Rescue Team Alpha (Boat Ready)');
+    setSelectedTeam(initialTeam(incident.assignedTeam));
     setRemark(incident.officialRemark);
     setValidationError(null);
+    setConfirmFalse(false);
+    setNoteOpen(false);
+    setClosingNote('');
     logPiiAccess(incident.trackingCode);
   }, [incident.trackingCode, incident.assignedTeam, incident.officialRemark, logPiiAccess]);
+
+  const handleVerify = () => {
+    setValidationError(null);
+    updateIncidentTriage(incident.trackingCode, 'verified', selectedTeam, remark);
+  };
 
   const handleDispatchTeam = () => {
     if (isTeamDispatched) return;
     if (!selectedTeam.trim()) {
-      const msg = isFil
-        ? 'Pumili muna ng response team bago mag-dispatch.'
-        : 'Please select a response team before dispatching.';
-      setValidationError(msg);
-      pushToast({ tone: 'warning', title: 'Team Required', subtitle: msg });
+      setValidationError(
+        isFil
+          ? 'Pumili muna ng response team bago mag-dispatch.'
+          : 'Please select a response team before dispatching.',
+      );
       return;
     }
     setValidationError(null);
@@ -77,34 +119,65 @@ export const IncidentTriagePage: React.FC = () => {
   };
 
   const handleMarkResolved = () => {
-    if (!isTeamDispatched) {
-      const msg = isFil
-        ? 'Mag-dispatch muna ng response team bago markahang nalutas (Resolved) ang insidente.'
-        : 'Please dispatch a response team first before marking this incident resolved.';
-      setValidationError(msg);
-      pushToast({
-        tone: 'warning',
-        title: isFil ? 'Hindi pa nakakapag-dispatch' : 'Dispatch Team First',
-        subtitle: msg,
-      });
+    if (!closingNote.trim()) {
+      setValidationError(
+        isFil
+          ? 'Magsulat ng maikling tala kung ano ang nangyari bago isara.'
+          : 'Write a short closing note before closing this ticket.',
+      );
       return;
     }
     setValidationError(null);
-    updateIncidentTriage(incident.trackingCode, 'resolved', selectedTeam, remark);
+    updateIncidentTriage(
+      incident.trackingCode,
+      'resolved',
+      incident.assignedTeam || selectedTeam,
+      closingNote.trim(),
+    );
   };
+
+  const handleFlagFalse = () => {
+    setConfirmFalse(false);
+    updateIncidentTriage(incident.trackingCode, 'false', selectedTeam, remark);
+  };
+
+  /* Next open report, so staff can keep working without going back to the queue. */
+  const nextOpen = incidents.find(
+    (i) =>
+      i.trackingCode !== incident.trackingCode &&
+      !i.mergedIntoCode &&
+      !i.isFalseReport &&
+      i.status === 'received',
+  ) ??
+    incidents.find(
+      (i) =>
+        i.trackingCode !== incident.trackingCode &&
+        !i.mergedIntoCode &&
+        !i.isFalseReport &&
+        i.status !== 'resolved',
+    );
 
   const incidentAudits = auditLogs.filter(
     (a) => a.targetCode === incident.trackingCode,
   );
 
-  const statusText =
-    incident.status === 'received'
+  const statusText = incident.isFalseReport
+    ? 'False Report'
+    : incident.status === 'received'
       ? 'Unverified'
       : incident.status === 'verified'
         ? 'Verified'
         : incident.status === 'dispatched'
           ? 'Dispatched'
           : 'Resolved';
+
+  const statusPillClass = incident.isFalseReport
+    ? 'bg-[var(--color-danger-soft)] text-[var(--color-danger-ink)]'
+    : incident.status === 'received'
+      ? 'bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)]'
+      : incident.status === 'resolved'
+        ? 'bg-[var(--color-success-soft)] text-[var(--color-success)]'
+        : 'bg-[var(--color-info-soft)] text-[var(--color-info)]';
 
   const priorityLabel =
     incident.priorityFlags.length > 0
@@ -115,8 +188,402 @@ export const IncidentTriagePage: React.FC = () => {
           .join(' + ')
       : 'Standard Priority';
 
+  /* ------------------------------------------------------------------
+     Triage panel — shared by mobile and desktop.
+     Shows progress, then ONLY the action that fits the current status.
+     ------------------------------------------------------------------ */
+  const steps = [
+    { key: 'received', label: isFil ? 'Natanggap' : 'Reported' },
+    { key: 'verified', label: isFil ? 'Nasuri' : 'Verified' },
+    { key: 'dispatched', label: isFil ? 'Naipadala' : 'Dispatched' },
+    { key: 'resolved', label: isFil ? 'Sarado' : 'Resolved' },
+  ] as const;
+  const currentStepIdx = steps.findIndex((s) => s.key === incident.status);
+
+  const renderTriagePanel = (compact: boolean) => {
+    const h = compact ? 'h-[46px]' : 'h-[50px]';
+    const textSize = compact ? 'text-[12px]' : 'text-[13px]';
+
+    const stepper = (
+      <ol className="mt-4 grid grid-cols-4 gap-1.5" aria-label="Incident progress">
+        {steps.map((step, idx) => {
+          const done = idx < currentStepIdx || (idx === currentStepIdx && isResolved);
+          const current = idx === currentStepIdx && !isResolved;
+          return (
+            <li key={step.key} className="flex flex-col gap-1.5">
+              <span
+                className={`h-[5px] rounded-full ${
+                  done
+                    ? 'bg-[#15803d]'
+                    : current
+                      ? 'bg-[#1d4ed8]'
+                      : 'bg-[#e2e8f0] dark:bg-white/10'
+                }`}
+              />
+              <span
+                className={`flex items-center gap-1 text-[10.5px] font-semibold ${
+                  done
+                    ? 'text-[var(--color-success)]'
+                    : current
+                      ? 'text-[var(--color-text-primary)]'
+                      : 'text-[var(--color-text-muted)]'
+                }`}
+                aria-current={current ? 'step' : undefined}
+              >
+                {done && <Check className="h-3 w-3" strokeWidth={3} />}
+                {step.label}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    );
+
+    const errorBox = validationError && (
+      <div className="mt-3 flex items-start gap-2 rounded-[14px] border border-[#b45309]/40 bg-[var(--color-warning-soft)] p-3 text-[12px] font-semibold text-[var(--color-warning-ink)]">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+        <span>{validationError}</span>
+      </div>
+    );
+
+    /* Optional public note — tucked away until needed during verify/dispatch. */
+    const optionalNote = (
+      <div className="mt-4 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)]">
+        <button
+          type="button"
+          onClick={() => setNoteOpen((o) => !o)}
+          aria-expanded={noteOpen}
+          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+        >
+          <span className="min-w-0">
+            <span className="block text-[12px] font-semibold text-[var(--color-text-primary)]">
+              {isFil ? 'Tala para sa residente' : 'Note shown to resident'}
+              <span className="ml-1.5 font-normal text-[var(--color-text-muted)]">
+                {isFil ? '(opsyonal)' : '(optional)'}
+              </span>
+            </span>
+            {!noteOpen && (
+              <span className="mt-0.5 block truncate text-[11.5px] text-[var(--color-text-muted)]">
+                {remark.trim() || (isFil ? 'Walang tala' : 'No note yet')}
+              </span>
+            )}
+          </span>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-transform ${
+              noteOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+        {noteOpen && (
+          <div className="px-4 pb-4">
+            <textarea
+              rows={3}
+              value={remark}
+              onChange={(e) => setRemark(e.target.value)}
+              aria-label="Note shown to resident"
+              className="w-full resize-none rounded-[12px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] p-3 text-[12.5px] leading-relaxed text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30"
+            />
+            <p className="mt-1 text-[10.5px] text-[var(--color-text-muted)]">
+              {isFil
+                ? 'Makikita ito ng residente sa kanilang tracking page. Huwag isama ang pangalan o numero.'
+                : "Residents see this on their tracking page. Don't include names or phone numbers."}
+            </p>
+          </div>
+        )}
+      </div>
+    );
+
+    let body: React.ReactNode = null;
+
+    if (stage === 'verify') {
+      body = (
+        <>
+          <h3 className="mt-6 font-display text-[15px] font-semibold text-[var(--color-text-primary)]">
+            {isFil ? 'Hakbang 1: Suriin ang ulat' : 'Step 1: Verify the report'}
+          </h3>
+          <p className="mt-1 text-[12px] leading-relaxed text-[var(--color-text-muted)]">
+            {isFil
+              ? 'Tawagan ang residente o tingnan ang litrato. Kapag totoo, i-verify para makapagpadala ng team.'
+              : 'Call the resident or check the photo. Once you confirm it is real, verify it so you can send a team.'}
+          </p>
+          {optionalNote}
+          {errorBox}
+          <button
+            type="button"
+            onClick={handleVerify}
+            className={`btn-tactile mt-5 flex ${h} w-full items-center justify-center gap-2 rounded-full bg-[#15803d] ${textSize} font-semibold text-white hover:bg-[#166534]`}
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            <span>{isFil ? 'I-verify ang Ulat' : 'Verify Report'}</span>
+          </button>
+        </>
+      );
+    } else if (stage === 'dispatch') {
+      const pickedName =
+        TEAM_OPTIONS.find((o) => o.value === selectedTeam)?.team?.name ?? selectedTeam;
+      body = (
+        <>
+          <h3 className="mt-6 font-display text-[15px] font-semibold text-[var(--color-text-primary)]">
+            {isTanodPortal
+              ? isFil
+                ? 'Magpadala ng team'
+                : 'Send a response team'
+              : isFil
+                ? 'Hakbang 2: Magpadala ng team'
+                : 'Step 2: Send a response team'}
+          </h3>
+          <div role="radiogroup" aria-label="Response team" className="mt-3 space-y-2">
+            {TEAM_OPTIONS.map((opt) => {
+              const selected = opt.value === selectedTeam;
+              const availability = opt.team?.availability;
+              const availColor =
+                availability === 'Available'
+                  ? 'text-[var(--color-success)]'
+                  : availability === 'On Field'
+                    ? 'text-[#1d4ed8] dark:text-[#60a5fa]'
+                    : 'text-[var(--color-text-muted)]';
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    setSelectedTeam(opt.value);
+                    setValidationError(null);
+                  }}
+                  className={`btn-tactile flex w-full items-center gap-3 rounded-[16px] border px-3.5 py-3 text-left transition-colors ${
+                    selected
+                      ? 'border-[#1d4ed8] bg-[var(--color-info-soft)] ring-1 ring-[#1d4ed8]/40'
+                      : 'border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] hover:border-[#1d4ed8]/40'
+                  }`}
+                >
+                  <span
+                    className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2 ${
+                      selected ? 'border-[#1d4ed8] bg-[#1d4ed8]' : 'border-[var(--color-border-subtle)]'
+                    }`}
+                  >
+                    {selected && <span className="h-[6px] w-[6px] rounded-full bg-white" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-display text-[13px] font-semibold text-[var(--color-text-primary)]">
+                      {opt.team?.name ?? opt.value}
+                    </span>
+                    <span className="block truncate text-[11px] text-[var(--color-text-muted)]">
+                      {opt.team?.detail}
+                    </span>
+                  </span>
+                  {availability && (
+                    <span className={`shrink-0 text-[11px] font-semibold ${availColor}`}>
+                      {availability}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {optionalNote}
+          {errorBox}
+          <button
+            type="button"
+            onClick={handleDispatchTeam}
+            className={`btn-tactile mt-5 flex ${h} w-full items-center justify-center gap-2 rounded-full bg-[#1d4ed8] px-4 ${textSize} font-semibold text-white hover:bg-[#1e40af]`}
+          >
+            <Send className="h-4 w-4 shrink-0" />
+            <span className="truncate">
+              {isFil ? `Ipadala ang ${pickedName}` : `Dispatch ${pickedName}`}
+            </span>
+          </button>
+        </>
+      );
+    } else if (stage === 'resolve') {
+      body = (
+        <>
+          <div className="mt-6 flex items-center gap-3 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] px-4 py-3">
+            <Lock className="h-4 w-4 shrink-0 text-[var(--color-success)]" />
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-[var(--color-text-muted)]">
+                {isFil ? 'Papunta na' : 'On the way'}
+              </div>
+              <div className="truncate font-display text-[13px] font-semibold text-[var(--color-text-primary)]">
+                {incident.assignedTeam || selectedTeam}
+              </div>
+            </div>
+          </div>
+          <h3 className="mt-5 font-display text-[15px] font-semibold text-[var(--color-text-primary)]">
+            {isFil ? 'Isara kapag tapos na' : 'Close when the team is done'}
+          </h3>
+          <label className="mt-2 block text-[12px] font-medium text-[var(--color-text-muted)]">
+            {isFil
+              ? 'Tala sa pagsasara (makikita ng residente)'
+              : 'Closing note (shown to resident)'}
+          </label>
+          <textarea
+            rows={compact ? 3 : 4}
+            value={closingNote}
+            onChange={(e) => {
+              setClosingNote(e.target.value);
+              if (validationError) setValidationError(null);
+            }}
+            placeholder={
+              isFil
+                ? 'hal. Nailikas ang 5 miyembro ng pamilya papuntang Cuyab ES.'
+                : 'e.g. 5 household members evacuated to Cuyab ES.'
+            }
+            aria-label="Closing note"
+            className="mt-2 w-full resize-none rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] p-3.5 text-[12.5px] leading-relaxed text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30"
+          />
+          {errorBox}
+          <button
+            type="button"
+            onClick={handleMarkResolved}
+            className={`btn-tactile mt-4 flex ${h} w-full items-center justify-center gap-2 rounded-full bg-[#0f2d4a] ${textSize} font-semibold text-white hover:bg-[#163a5f] dark:bg-white dark:text-[#0f172a]`}
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            <span>{isFil ? 'Markahang Nalutas at Isara' : 'Mark Resolved & Close'}</span>
+          </button>
+        </>
+      );
+    } else {
+      body = (
+        <>
+          <div
+            className={`mt-6 rounded-[16px] border p-4 ${
+              incident.isFalseReport
+                ? 'border-[#b91c1c]/30 bg-[var(--color-danger-soft)]'
+                : 'border-[#15803d]/30 bg-[var(--color-success-soft)]'
+            }`}
+          >
+            <div
+              className={`flex items-center gap-2 font-display text-[14px] font-semibold ${
+                incident.isFalseReport
+                  ? 'text-[var(--color-danger-ink)]'
+                  : 'text-[var(--color-success)]'
+              }`}
+            >
+              {incident.isFalseReport ? (
+                <ShieldAlert className="h-4 w-4" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4" />
+              )}
+              <span>
+                {incident.isFalseReport
+                  ? isFil
+                    ? 'Minarkahang maling ulat'
+                    : 'Closed as a false report'
+                  : isFil
+                    ? 'Nalutas at sarado na'
+                    : 'Resolved and closed'}
+              </span>
+            </div>
+            {incident.assignedTeam && !incident.isFalseReport && (
+              <p className="mt-1.5 text-[12px] text-[var(--color-text-muted)]">
+                {isFil ? 'Team: ' : 'Team: '}
+                {incident.assignedTeam}
+              </p>
+            )}
+            {incident.officialRemark && (
+              <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--color-text-primary)]">
+                “{incident.officialRemark}”
+              </p>
+            )}
+          </div>
+          {nextOpen ? (
+            <button
+              type="button"
+              onClick={() => navigate(`${portalPrefix}/incidents/${nextOpen.trackingCode}`)}
+              className={`btn-tactile mt-4 flex ${h} w-full items-center justify-center gap-2 rounded-full bg-[#0f2d4a] ${textSize} font-semibold text-white hover:bg-[#163a5f] dark:bg-white dark:text-[#0f172a]`}
+            >
+              <span>
+                {isFil ? 'Susunod na ulat' : 'Next open report'} ({nextOpen.trackingCode})
+              </span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          ) : (
+            <Link
+              to={queuePath}
+              className={`btn-tactile mt-4 flex ${h} w-full items-center justify-center rounded-full bg-[#0f2d4a] ${textSize} font-semibold text-white dark:bg-white dark:text-[#0f172a]`}
+            >
+              {queueLabel}
+            </Link>
+          )}
+        </>
+      );
+    }
+
+    /* Destructive action: low emphasis, and asks before it closes the ticket. */
+    const falseReportControl = stage !== 'closed' && (
+      <div className="mt-5 border-t border-[var(--color-border-subtle)] pt-4">
+        {confirmFalse ? (
+          <div className="rounded-[16px] border border-[#b91c1c]/30 bg-[var(--color-danger-soft)] p-3.5">
+            <p className="text-[12px] font-semibold text-[var(--color-danger-ink)]">
+              {isFil
+                ? `Isara ang ${incident.trackingCode} bilang maling ulat?`
+                : `Close ${incident.trackingCode} as a false report?`}
+            </p>
+            <p className="mt-0.5 text-[11.5px] text-[var(--color-text-muted)]">
+              {isFil
+                ? 'Isasara ang ticket at itatala sa Activity Log.'
+                : 'This closes the ticket and is saved in the Activity Log.'}
+            </p>
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmFalse(false)}
+                className="btn-tactile h-[36px] flex-1 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-card)] text-[12px] font-semibold text-[var(--color-text-primary)]"
+              >
+                {isFil ? 'Huwag' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={handleFlagFalse}
+                className="btn-tactile h-[36px] flex-1 rounded-full bg-[#b91c1c] text-[12px] font-semibold text-white hover:bg-[#991b1b]"
+              >
+                {isFil ? 'Oo, maling ulat' : 'Yes, flag as false'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmFalse(true)}
+            className="btn-tactile mx-auto flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold text-[var(--color-danger-ink)] hover:bg-[var(--color-danger-soft)]"
+          >
+            <ShieldAlert className="h-3.5 w-3.5" />
+            <span>{isFil ? 'Hindi totoo? Markahang maling ulat' : 'Not real? Flag as false report'}</span>
+          </button>
+        )}
+      </div>
+    );
+
+    return (
+      <section
+        className={`liquid-glass-card ${compact ? 'mt-4 rounded-[28px] p-5' : 'self-start rounded-[32px] p-8'}`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2
+            className={`font-display font-semibold text-[var(--color-text-primary)] ${
+              compact ? 'text-[16px]' : 'text-[20px]'
+            }`}
+          >
+            {isFil ? 'Aksyon' : 'Triage & Dispatch'}
+          </h2>
+          <span className={`rounded-full px-3 py-1 text-[11.5px] font-semibold ${statusPillClass}`}>
+            {statusText}
+          </span>
+        </div>
+        {stepper}
+        {body}
+        {falseReportControl}
+      </section>
+    );
+  };
+
   return (
-    <ResponderShell title={`Incident Triage — ${incident.trackingCode}`}>
+    <ResponderShell
+      title={`${isFil ? 'Ulat' : 'Incident'} ${incident.trackingCode}`}
+      backTo={{ to: queuePath, label: isFil ? 'Mga Ulat' : 'Incident Queue' }}
+    >
       {/* Photo Proof Lightbox Modal */}
       <AnimatePresence>
         {showPhotoModal && (
@@ -171,11 +638,18 @@ export const IncidentTriagePage: React.FC = () => {
       </AnimatePresence>
 
       {/* ====================================================================
-          MOBILE VIEW (< 1024px) — Exact Penpot 02A 08 / Incident Triage
+          MOBILE VIEW (< 1024px)
           ==================================================================== */}
       <div className="lg:hidden">
         <div className="mt-4 px-0.5">
-          <h1 className="font-display tabular-nums text-[24px] font-semibold text-white">
+          <Link
+            to={queuePath}
+            className="inline-flex items-center gap-1 text-[12px] font-semibold text-white/85"
+          >
+            <ChevronLeft className="h-4 w-4" />
+            <span>{isFil ? 'Mga Ulat' : 'Incident Queue'}</span>
+          </Link>
+          <h1 className="mt-1 font-display tabular-nums text-[24px] font-semibold text-white">
             {incident.trackingCode}
           </h1>
           <p className="mt-0.5 text-[12px] text-[#e0f2fe]">
@@ -256,133 +730,23 @@ export const IncidentTriagePage: React.FC = () => {
           </div>
         </section>
 
-        {/* Dispatch & Resolution Card (Exact Penpot 346x396 r=28) */}
-        <section className="liquid-glass-card mt-4 rounded-[28px] p-5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-[16px] font-semibold text-[var(--color-text-primary)]">
-              Dispatch &amp; Resolution
-            </h2>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${
-                isTeamDispatched
-                  ? 'bg-[var(--color-success-soft)] text-[var(--color-success)]'
-                  : 'bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)]'
-              }`}
-            >
-              {isTeamDispatched ? (
-                <>
-                  <Lock className="h-3 w-3" />
-                  <span>{isResolved ? 'Resolved' : 'Dispatched'}</span>
-                </>
-              ) : (
-                <span>No Team Dispatched</span>
-              )}
-            </span>
-          </div>
+        {renderTriagePanel(true)}
 
-          <div className="relative mt-3">
-            <select
-              value={selectedTeam}
-              disabled={isTeamDispatched}
-              onChange={(e) => {
-                setSelectedTeam(e.target.value);
-                setValidationError(null);
-              }}
-              aria-label="Assign Responder Team"
-              className="h-[44px] w-full appearance-none rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] pl-3.5 pr-10 text-[12px] font-medium text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30 disabled:cursor-not-allowed disabled:opacity-65"
-            >
-              <option value="Tanod Rescue Team Alpha (Boat Ready)">
-                Tanod Rescue Team Alpha (Boat Ready)
-              </option>
-              <option value="Tanod Rescue Team Bravo">Tanod Rescue Team Bravo</option>
-              <option value="CDRRMO Rescue 02">CDRRMO Rescue 02</option>
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
-          </div>
-
-          <textarea
-            rows={3}
-            value={remark}
-            onChange={(e) => setRemark(e.target.value)}
-            aria-label="Official Remark and Closure Notes"
-            className="mt-3 w-full resize-none rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] p-3.5 text-[12px] leading-relaxed text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30"
-          />
-
-          {validationError && (
-            <div className="mt-3 flex items-start gap-2 rounded-[14px] border border-[#b45309]/40 bg-[var(--color-warning-soft)] p-3 text-[11.5px] font-semibold text-[var(--color-warning-ink)]">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{validationError}</span>
-            </div>
-          )}
-
-          <div className={`mt-4 grid gap-3 ${isTanodPortal ? 'grid-cols-1' : 'grid-cols-2'}`}>
-            {!isTanodPortal && (
-              <button
-                type="button"
-                disabled={incident.status !== 'received'}
-                onClick={() =>
-                  updateIncidentTriage(incident.trackingCode, 'verified', selectedTeam, remark)
-                }
-                className="btn-tactile flex h-[44px] items-center justify-center rounded-full bg-[var(--color-success-soft)] text-[13px] font-semibold text-[var(--color-success)] disabled:cursor-not-allowed disabled:opacity-55"
-              >
-                {incident.status === 'received' ? 'Verify' : 'Verified'}
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={isTeamDispatched}
-              onClick={handleDispatchTeam}
-              className={`btn-tactile flex h-[44px] items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold transition-colors ${
-                isTeamDispatched
-                  ? 'cursor-not-allowed border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)]'
-                  : 'bg-[#1d4ed8] text-white'
-              }`}
-            >
-              {isTeamDispatched && <Lock className="h-3.5 w-3.5" />}
-              <span>{isTeamDispatched ? 'Team Dispatched • Locked' : 'Dispatch Team'}</span>
-            </button>
-          </div>
-
-          <div className="mt-3 grid grid-cols-[1fr_92px] gap-2.5">
-            <button
-              type="button"
-              disabled={isResolved}
-              onClick={handleMarkResolved}
-              className={`btn-tactile flex h-[44px] items-center justify-center rounded-full text-[13px] font-semibold ${
-                isResolved
-                  ? 'cursor-not-allowed bg-[var(--color-success-soft)] text-[var(--color-success)]'
-                  : !isTeamDispatched
-                    ? 'bg-[#0f2d4a]/55 text-white/90 dark:bg-white/40 dark:text-[#0f172a]'
-                    : 'bg-[#0f2d4a] text-white dark:bg-white dark:text-[#0f172a]'
-              }`}
-            >
-              {isResolved ? 'Resolved & Closed' : 'Mark Resolved'}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                updateIncidentTriage(incident.trackingCode, 'false', selectedTeam, remark)
-              }
-              className="btn-tactile flex h-[44px] items-center justify-center rounded-full bg-[var(--color-danger-soft)] text-[12px] font-semibold text-[var(--color-danger-ink)]"
-            >
-              False
-            </button>
-          </div>
-
-          <p className="mt-4 text-[11px] leading-snug text-[var(--color-text-muted)]">
-            Recent activity:{' '}
+        {incidentAudits.length > 0 && (
+          <p className="mt-3 px-1 text-[11px] leading-snug text-white/80">
+            {isFil ? 'Huling aktibidad: ' : 'Recent activity: '}
             {incidentAudits
               .slice(-3)
               .map((a) => `${a.timestamp} — ${a.summary}`)
               .join(' • ')}
           </p>
-        </section>
+        )}
       </div>
 
       {/* ====================================================================
-          DESKTOP VIEW (>= 1024px) — Exact Penpot 02B 1440x960 Incident Triage
+          DESKTOP VIEW (>= 1024px)
           ==================================================================== */}
-      <div className="hidden lg:grid lg:grid-cols-[1fr_460px] lg:gap-6">
+      <div className="hidden lg:grid lg:grid-cols-[1fr_440px] lg:items-start lg:gap-6">
         {/* Left Column: PII Card + Collapsible Duplicate Banner + Immutable Audit Trail */}
         <div className="flex flex-col gap-6">
           {/* Reporter PII Card (640x276 r=30) */}
@@ -510,165 +874,7 @@ export const IncidentTriagePage: React.FC = () => {
             </ul>
           </section>
         </div>
-
-        {/* Right Column: Triage & Dispatch Card (460x820 r=32) */}
-        <section className="liquid-glass-card flex flex-col justify-between rounded-[32px] p-8">
-          <div>
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-[20px] font-semibold text-[var(--color-text-primary)]">
-                Triage &amp; Dispatch
-              </h2>
-              <span className="rounded-full bg-[var(--color-info-soft)] px-3 py-1 text-[11.5px] font-semibold text-[var(--color-info)]">
-                {statusText}
-              </span>
-            </div>
-
-            <div className="mt-4 flex items-center justify-between rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] px-4 py-2.5 text-[12px]">
-              <span className="font-medium text-[var(--color-text-muted)]">
-                Dispatch Status
-              </span>
-              {isTeamDispatched ? (
-                <span className="inline-flex items-center gap-1.5 font-bold text-[var(--color-success)]">
-                  <Lock className="h-3.5 w-3.5" />
-                  <span>Dispatched: {incident.assignedTeam || selectedTeam}</span>
-                </span>
-              ) : (
-                <span className="font-semibold text-[var(--color-warning-ink)]">
-                  No Team Dispatched Yet
-                </span>
-              )}
-            </div>
-
-            <div className="mt-5">
-              <label className="text-[12px] font-medium text-[var(--color-text-muted)]">
-                Assign Responder Team {isTeamDispatched ? '(Locked after dispatch)' : ''}
-              </label>
-              <div className="relative mt-2">
-                <select
-                  value={selectedTeam}
-                  disabled={isTeamDispatched}
-                  onChange={(e) => {
-                    setSelectedTeam(e.target.value);
-                    setValidationError(null);
-                  }}
-                  className="h-[48px] w-full appearance-none rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] pl-4 pr-10 text-[13px] font-medium text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30 disabled:cursor-not-allowed disabled:opacity-65"
-                >
-                  <option value="Tanod Rescue Team Alpha (Boat Ready)">
-                    Tanod Rescue Team Alpha (Boat Ready)
-                  </option>
-                  <option value="Tanod Rescue Team Bravo">Tanod Rescue Team Bravo</option>
-                  <option value="CDRRMO Rescue 02">CDRRMO Rescue 02</option>
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]" />
-              </div>
-            </div>
-
-            <div className="mt-5">
-              <label className="text-[12px] font-medium text-[var(--color-text-muted)]">
-                Public Remark / Mandatory Closure Notes
-              </label>
-              <textarea
-                rows={4}
-                value={remark}
-                onChange={(e) => setRemark(e.target.value)}
-                className="mt-2 w-full resize-none rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] p-4 text-[13px] leading-relaxed text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30"
-              />
-            </div>
-
-            {validationError && (
-              <div className="mt-4 flex items-start gap-2 rounded-[14px] border border-[#b45309]/40 bg-[var(--color-warning-soft)] p-3.5 text-[12px] font-semibold text-[var(--color-warning-ink)]">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{validationError}</span>
-              </div>
-            )}
-
-            <div className={`mt-6 grid gap-3.5 ${isTanodPortal ? 'grid-cols-1' : 'grid-cols-2'}`}>
-              {!isTanodPortal && (
-                <button
-                  type="button"
-                  disabled={incident.status !== 'received'}
-                  onClick={() =>
-                    updateIncidentTriage(incident.trackingCode, 'verified', selectedTeam, remark)
-                  }
-                  className="btn-tactile flex h-[48px] items-center justify-center rounded-full bg-[var(--color-success-soft)] text-[13px] font-semibold text-[var(--color-success)] disabled:cursor-not-allowed disabled:opacity-55"
-                >
-                  {incident.status === 'received' ? 'Verify Incident' : 'Incident Verified'}
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={isTeamDispatched}
-                onClick={handleDispatchTeam}
-                className={`btn-tactile flex h-[48px] items-center justify-center gap-2 rounded-full text-[13px] font-semibold transition-colors ${
-                  isTeamDispatched
-                    ? 'cursor-not-allowed border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)]'
-                    : 'bg-[#1d4ed8] text-white hover:bg-[#1e40af]'
-                }`}
-              >
-                {isTeamDispatched && <Lock className="h-4 w-4" />}
-                <span>{isTeamDispatched ? 'Team Dispatched • Locked' : 'Dispatch Team'}</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              disabled={isResolved}
-              onClick={handleMarkResolved}
-              className={`btn-tactile mt-3.5 flex h-[52px] w-full items-center justify-center rounded-full text-[14px] font-semibold ${
-                isResolved
-                  ? 'cursor-not-allowed bg-[var(--color-success-soft)] text-[var(--color-success)]'
-                  : !isTeamDispatched
-                    ? 'bg-[#0f2d4a]/55 text-white/90 hover:bg-[#0f2d4a]/70 dark:bg-white/40 dark:text-[#0f172a]'
-                    : 'bg-[#0f2d4a] text-white hover:bg-[#163a5f] dark:bg-white dark:text-[#0f172a]'
-              }`}
-            >
-              {isResolved ? 'Resolved & Closed' : 'Mark Resolved & Close Ticket'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                updateIncidentTriage(incident.trackingCode, 'false', selectedTeam, remark)
-              }
-              className="btn-tactile mt-3 flex h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-[var(--color-danger-soft)] text-[13px] font-semibold text-[var(--color-danger-ink)]"
-            >
-              <ShieldAlert className="h-4 w-4" />
-              <span>Flag as False Report</span>
-            </button>
-          </div>
-
-          {/* Active Barangay Response Teams Sub-Card (396x240 r=22) */}
-          <div className="mt-7 rounded-[22px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-5">
-            <h3 className="font-display text-[14px] font-semibold text-[var(--color-text-primary)]">
-              Active Barangay Response Teams
-            </h3>
-            <div className="mt-4 space-y-3.5">
-              {RESPONSE_TEAMS.map((team) => {
-                const badgeColor =
-                  team.availability === 'Available'
-                    ? 'text-[var(--color-success)]'
-                    : team.availability === 'On Field'
-                      ? 'text-[#1d4ed8] dark:text-[#60a5fa]'
-                      : 'text-[var(--color-text-muted)]';
-                return (
-                  <div key={team.id} className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="font-display text-[13px] font-semibold text-[var(--color-text-primary)]">
-                        {team.name}
-                      </div>
-                      <div className="text-[11.5px] text-[var(--color-text-muted)]">
-                        {team.detail}
-                      </div>
-                    </div>
-                    <span className={`text-[11.5px] font-semibold ${badgeColor}`}>
-                      {team.availability}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
+        {renderTriagePanel(false)}
       </div>
     </ResponderShell>
   );
