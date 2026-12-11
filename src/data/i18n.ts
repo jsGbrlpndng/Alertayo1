@@ -1,9 +1,10 @@
-import type { Language } from '../types/domain';
+import type { BarangayProfile, Language } from '../types/domain';
+import { barangayTokens, fillTokens, getBarangayProfile } from './barangays';
 
 export const copy = {
   en: {
-    locationShort: 'Brgy. Riverside',
-    locationFull: 'Brgy. Riverside, San Pedro',
+    locationShort: '{brgyShort}',
+    locationFull: '{brgyFull}',
     nav: {
       home: 'Live Alerts',
       map: 'Safe Map',
@@ -18,11 +19,11 @@ export const copy = {
       normalWeather: '28° • Normal Weather',
       normalSub: 'No Active Advisories',
       normalBody:
-        'No active typhoon advisories in Brgy. Riverside. Review your Go-Bag checklist & pre-storm shelter directory.',
+        'No active typhoon advisories in {brgyShort}. Review your Go-Bag checklist & pre-storm shelter directory.',
       openGoBag: 'Open Preparedness Go-Bag',
       requestHelpCta: 'Request Emergency Help',
       coveredCourt: 'Covered Court',
-      sanIsidroRiver: 'San Isidro River',
+      sanIsidroRiver: '{waterway}',
       statusOpen: 'Open',
       statusRising: 'Rising',
       statusFull: 'Full',
@@ -33,43 +34,43 @@ export const copy = {
       evacuationCenters: 'Evacuation Centers',
       viewMap: 'View Map',
       openMap: 'Open Map',
-      safeRoutesCardTitle: 'Barangay Riverside Safe Routes',
+      safeRoutesCardTitle: '{brgyOfficial} Safe Routes',
       trackCardTitle: 'Track Report',
       trackCardSub: 'Check responder updates without signing in.',
       checkBtn: 'Check',
-      hotlinesInline: 'Hotlines: (02) 8868-1204 • CDRRMO 911',
+      hotlinesInline: 'Hotlines: {brgyHotline} • CDRRMO 911',
     },
     map: {
       mapView: 'Map View',
-      listView: 'List View (<15 KB)',
-      offlineBadge: 'Offline GeoJSON',
-      offlineBadgeFull: 'Offline GeoJSON Cached • 2:15 PM',
+      listView: 'List View',
+      offlineBadge: 'Saved for Offline',
+      offlineBadgeFull: 'Map saved for offline use • 2:15 PM',
       sheltersLayer: 'Shelters (3)',
       routesLayer: 'Safe Routes (3)',
       floodZonesLayer: 'Flood Zones',
       recommendedApproach: 'Recommended Approach Route',
       highlightRoute: 'Highlight Safe Route',
-      highlightRouteDesktop: 'Highlight Safe Route (San Isidro High Rd)',
+      highlightRouteDesktop: 'Highlight Safe Route ({primaryRoute})',
       officialSafeRoutes: 'Official Safe Routes',
       passable: 'Passable',
       caution: 'Caution',
       flooded: 'Flooded',
       impassable: 'Impassable',
       lowDataHeader: 'ALERTAYO • Low-Data Mode',
-      lowDataPill: 'Pure-HTML List (<15 KB) • Zero Map Tiles Loaded',
-      lowDataFooterSub: 'Works on 2G / weak prepaid signal & screen readers.',
+      lowDataPill: 'Text-Only List • Uses Very Little Data',
+      lowDataFooterSub: 'Works even with weak or prepaid mobile signal.',
     },
     report: {
       titleMobile: 'Request Help',
       titleDesktop: 'Request Emergency Help',
-      subMobile: 'No login needed • Auto-syncs offline',
-      subDesktop: 'No login required • Takes under 60 seconds • Auto-queues offline in IndexedDB',
+      subMobile: 'No sign-in needed • Works even without signal',
+      subDesktop: 'No sign-in needed • Takes under 60 seconds • Saved on your phone if there is no signal',
       step1Mobile: 'Incident Type',
       step1Desktop: '1. Incident Type',
       step2Mobile: 'Urgency',
       step2Desktop: '2. Urgency Level',
       step3Mobile: 'Location',
-      step3Desktop: '3. Location in Barangay Riverside',
+      step3Desktop: '3. Location in {brgyOfficial}',
       step4Mobile: 'Household & Priority',
       step4Desktop: '4. Household Contact & Priority Flags',
       step5Desktop: '5. Description & Optional Photo',
@@ -79,7 +80,7 @@ export const copy = {
         flooding: 'Flooding',
         floodingDesktop: 'Flooding / Baha',
         blocked_road: 'Blocked Road',
-        damaged_infra: 'Damaged Infra',
+        damaged_infra: 'Damaged Property',
         medical_relief: 'Medical / Relief',
       },
       urgency: {
@@ -97,38 +98,38 @@ export const copy = {
         pwd: 'PWD',
         pregnant: 'Pregnant',
       },
-      attachPhotoMobile: 'Attach photo (auto-compressed ≤300 KB)',
-      attachPhotoDesktop: 'Attach photo proof (optional • auto-compressed to ≤300 KB)',
-      privacyMobile: 'RA 10173: Details visible only to Brgy. & CDRRMO responders.',
+      attachPhotoMobile: 'Attach photo (optional)',
+      attachPhotoDesktop: 'Attach a photo (optional)',
+      privacyMobile: 'Your details are seen only by barangay and CDRRMO responders.',
       privacyDesktop:
-        'RA 10173 Privacy Consent: Personal contact info is visible only to authorized Barangay Riverside & CDRRMO responders.',
+        'Privacy: Your contact details are seen only by authorized {brgyOfficial} and CDRRMO responders (Data Privacy Act).',
       submitCta: 'Submit Emergency Report',
-      submitFoot: 'Outputs instant ALR-2026-XXXX code • Works seamlessly offline',
+      submitFoot: 'You will get a tracking code right away • Works even without signal',
       receivedBadge: 'Report Received • Natanggap ang Ulat',
       receivedDesc:
-        'Save or screenshot this code to track live responder updates without logging in.',
+        'Save or screenshot this code to follow updates from responders — no sign-in needed.',
       copyCode: 'Copy Code',
       copied: 'Copied!',
       trackStatus: 'Track Status',
       offlineSavedBadge: 'Saved Offline • No Signal Detected',
       offlineSavedDesc:
-        'Safely stored in IndexedDB with compressed photo. Auto-sends in FIFO order when signal returns.',
-      retrySyncNow: 'Retry Sync Now',
+        'Your report is saved on this phone and will be sent automatically once you have signal.',
+      retrySyncNow: 'Try Sending Now',
     },
     track: {
       titleMobile: 'Track Report',
       titleDesktop: 'Track My Report',
       subMobile: 'Live responder milestones • Private by design',
-      subDesktop: 'Real-time responder progress • Personal contact details never displayed publicly',
+      subDesktop: 'Live updates from responders • Your personal details are never shown publicly',
       refLabel: 'Tracking Reference Code',
-      dupNote: 'Duplicate reports automatically mirror parent status.',
+      dupNote: 'If others reported the same emergency, all those reports show the same status.',
       check: 'Check',
-      sync: 'Sync',
-      syncPendingNow: 'Sync Pending Now',
-      offlineQueuedTitle: 'Offline Report Queued',
+      sync: 'Send',
+      syncPendingNow: 'Send Saved Reports Now',
+      offlineQueuedTitle: 'Report(s) Waiting for Signal',
       offlineQueuedSub: 'Auto-sends on signal',
-      offlineQueuedDesktopSub: 'Saved in local IndexedDB. Auto-transmits when signal returns.',
-      privacyTitle: 'RA 10173 Privacy Guarantee',
+      offlineQueuedDesktopSub: 'Saved on this phone. It will be sent automatically once you have signal.',
+      privacyTitle: 'Your Privacy Is Protected',
       privacyBody:
         'Only incident category, purok, responder milestone, assigned team, and official remarks are visible here. Reporter names, mobile numbers, and exact house addresses remain protected.',
       latestRemark: 'Latest Official Remark',
@@ -137,8 +138,8 @@ export const copy = {
     preparedness: {
       titleMobile: 'Preparedness',
       titleDesktop: 'Preparedness & Hotlines',
-      subMobile: '100% cached offline • Works without signal',
-      subDesktop: '100% cached offline via PWA • Accessible even during total power and signal blackouts',
+      subMobile: 'Available even without signal',
+      subDesktop: 'Available even without signal • Still opens during power or signal outages',
       hotlinesTitle: 'Emergency Hotlines',
       callNow: 'Call Now',
       goBagTitleMobile: 'Go-Bag Checklist',
@@ -146,9 +147,9 @@ export const copy = {
       packedSuffix: 'Packed',
       pagasaTitleMobile: 'PAGASA Rainfall Levels',
       pagasaTitleDesktop: 'PAGASA Rainfall Warning Guide',
-      hybridTitle: 'Hybrid Coexistence Reminder',
+      hybridTitle: 'Keep Following Sirens & Tanods',
       hybridBody:
-        'ALERTAYO works alongside — never replaces — Barangay Riverside physical sirens, megaphones, two-way radios, and patrolling tanods.',
+        'ALERTAYO works alongside — never replaces — {brgyOfficial} physical sirens, megaphones, two-way radios, and patrolling tanods.',
     },
     status: {
       received: 'Received',
@@ -159,8 +160,8 @@ export const copy = {
     },
   },
   fil: {
-    locationShort: 'Brgy. Riverside',
-    locationFull: 'Brgy. Riverside, San Pedro',
+    locationShort: '{brgyShort}',
+    locationFull: '{brgyFull}',
     nav: {
       home: 'Mga Babala',
       map: 'Safe Map',
@@ -175,11 +176,11 @@ export const copy = {
       normalWeather: '28° • Normal na Panahon',
       normalSub: 'Walang Aktibong Babala',
       normalBody:
-        'Walang aktibong babala ng bagyo sa Brgy. Riverside. Suriin ang iyong Go-Bag checklist at mga shelter.',
+        'Walang aktibong babala ng bagyo sa {brgyShort}. Suriin ang iyong Go-Bag checklist at mga shelter.',
       openGoBag: 'Buksan ang Go-Bag Checklist',
       requestHelpCta: 'Humingi ng Tulong Ngayon',
       coveredCourt: 'Covered Court',
-      sanIsidroRiver: 'Ilog San Isidro',
+      sanIsidroRiver: '{waterwayFil}',
       statusOpen: 'Bukas',
       statusRising: 'Tumataas',
       statusFull: 'Puno',
@@ -190,43 +191,43 @@ export const copy = {
       evacuationCenters: 'Mga Evacuation Center',
       viewMap: 'Tingnan ang Safe Map',
       openMap: 'Buksan ang Mapa',
-      safeRoutesCardTitle: 'Ligtas na Daanan sa Brgy. Riverside',
+      safeRoutesCardTitle: 'Ligtas na Daanan sa {brgyShort}',
       trackCardTitle: 'Sundan ang Ulat',
       trackCardSub: 'Tingnan ang galaw ng responder kahit walang login.',
       checkBtn: 'Suriin',
-      hotlinesInline: 'Hotlines: (02) 8868-1204 • CDRRMO 911',
+      hotlinesInline: 'Hotlines: {brgyHotline} • CDRRMO 911',
     },
     map: {
       mapView: 'Mapa',
-      listView: 'Listahan (<15 KB)',
-      offlineBadge: 'Offline GeoJSON',
-      offlineBadgeFull: 'Naka-cache Offline • 2:15 PM',
+      listView: 'Listahan',
+      offlineBadge: 'Naka-save Offline',
+      offlineBadgeFull: 'Naka-save ang mapa para sa offline • 2:15 PM',
       sheltersLayer: 'Mga Shelter (3)',
       routesLayer: 'Ligtas na Daan (3)',
       floodZonesLayer: 'Bahain',
       recommendedApproach: 'Inirerekomendang Daanan',
       highlightRoute: 'Ipakita ang Ligtas na Daan',
-      highlightRouteDesktop: 'Ipakita ang Ligtas na Daan (San Isidro High Rd)',
+      highlightRouteDesktop: 'Ipakita ang Ligtas na Daan ({primaryRoute})',
       officialSafeRoutes: 'Opisyal na Ligtas na Daanan',
       passable: 'Madaraanan',
       caution: 'Mag-ingat',
       flooded: 'Baha',
       impassable: 'Hindi Madaraanan',
       lowDataHeader: 'ALERTAYO • Low-Data Mode',
-      lowDataPill: 'Purong HTML List (<15 KB) • Walang Map Tiles',
-      lowDataFooterSub: 'Gumagana sa mahinang 2G signal at screen reader.',
+      lowDataPill: 'Listahan Lamang • Kaunting Data ang Gamit',
+      lowDataFooterSub: 'Gumagana kahit mahina ang signal o prepaid load.',
     },
     report: {
       titleMobile: 'Humingi ng Tulong',
       titleDesktop: 'Humingi ng Tulong Pang-Emerhensiya',
-      subMobile: 'Walang login • Awtomatikong nagsi-sync offline',
-      subDesktop: 'Walang login • Wala pang 60 segundo • Ligtas na naka-queue sa IndexedDB offline',
+      subMobile: 'Hindi kailangang mag-sign in • Gumagana kahit walang signal',
+      subDesktop: 'Hindi kailangang mag-sign in • Wala pang 60 segundo • Naka-save sa telepono kung walang signal',
       step1Mobile: 'Uri ng Insidente',
       step1Desktop: '1. Uri ng Insidente',
       step2Mobile: 'Antas ng Pangangailangan',
       step2Desktop: '2. Antas ng Pangangailangan',
       step3Mobile: 'Lokasyon',
-      step3Desktop: '3. Lokasyon sa Barangay Riverside',
+      step3Desktop: '3. Lokasyon sa {brgyOfficial}',
       step4Mobile: 'Kontak at Priyoridad',
       step4Desktop: '4. Kontak ng Pamilya at Priyoridad',
       step5Desktop: '5. Detalye at Opsyonal na Larawan',
@@ -236,7 +237,7 @@ export const copy = {
         flooding: 'Baha',
         floodingDesktop: 'Pagbaha / Baha',
         blocked_road: 'Baradong Daan',
-        damaged_infra: 'Sirang Imprastraktura',
+        damaged_infra: 'Sirang Ari-arian',
         medical_relief: 'Medikal / Relief',
       },
       urgency: {
@@ -254,38 +255,38 @@ export const copy = {
         pwd: 'PWD',
         pregnant: 'Buntis',
       },
-      attachPhotoMobile: 'Maglakip ng larawan (≤300 KB)',
-      attachPhotoDesktop: 'Maglakip ng larawan (opsyonal • awtomatikong ≤300 KB)',
-      privacyMobile: 'RA 10173: Kita lamang ng opisyal na responder ng Brgy. at CDRRMO.',
+      attachPhotoMobile: 'Maglakip ng larawan (opsyonal)',
+      attachPhotoDesktop: 'Maglakip ng larawan (opsyonal)',
+      privacyMobile: 'Ang iyong detalye ay makikita lamang ng responder ng barangay at CDRRMO.',
       privacyDesktop:
-        'Pahintulot sa Privacy (RA 10173): Ang personal na kontak ay makikita lamang ng awtorisadong responder ng Barangay Riverside at CDRRMO.',
+        'Privacy: Ang iyong kontak ay makikita lamang ng awtorisadong responder ng {brgyOfficial} at CDRRMO (Data Privacy Act).',
       submitCta: 'Ipadala ang Emergency Report',
-      submitFoot: 'Agarang ALR-2026-XXXX code • Gumagana kahit offline',
+      submitFoot: 'Makakatanggap ka agad ng tracking code • Gumagana kahit walang signal',
       receivedBadge: 'Natanggap ang Ulat • Report Received',
       receivedDesc:
-        'I-save o i-screenshot ang code na ito upang masundan ang responder kahit walang login.',
+        'I-save o i-screenshot ang code na ito upang masundan ang responder — hindi kailangang mag-sign in.',
       copyCode: 'Kopyahin ang Code',
       copied: 'Nakopya!',
       trackStatus: 'Sundan ang Ulat',
       offlineSavedBadge: 'Naka-save Offline • Walang Signal',
       offlineSavedDesc:
-        'Ligtas na naka-store sa IndexedDB. Awtomatikong ipapadala pagbalik ng signal.',
-      retrySyncNow: 'Subukang I-sync Ngayon',
+        'Naka-save ang iyong ulat sa teleponong ito at awtomatikong ipapadala pagbalik ng signal.',
+      retrySyncNow: 'Subukang Ipadala Ngayon',
     },
     track: {
       titleMobile: 'Sundan ang Ulat',
       titleDesktop: 'Sundan ang Aking Ulat',
       subMobile: 'Live na galaw ng responder • Pribado',
-      subDesktop: 'Real-time na progreso ng responder • Hindi ipinapakita sa publiko ang personal na detalye',
+      subDesktop: 'Live na update mula sa responder • Hindi ipinapakita sa publiko ang personal na detalye',
       refLabel: 'Tracking Reference Code',
-      dupNote: 'Awtomatikong nakasabay ang mga duplicate na ulat sa pangunahing ulat.',
+      dupNote: 'Kung may iba pang nag-ulat ng parehong emergency, pare-pareho ang status ng mga ulat.',
       check: 'Suriin',
-      sync: 'I-sync',
-      syncPendingNow: 'I-sync Ngayon',
-      offlineQueuedTitle: 'Naka-queue na Offline Report',
+      sync: 'Ipadala',
+      syncPendingNow: 'Ipadala ang Naka-save na Ulat',
+      offlineQueuedTitle: 'Ulat na Naghihintay ng Signal',
       offlineQueuedSub: 'Awtomatikong ipapadala pag may signal',
-      offlineQueuedDesktopSub: 'Naka-save sa lokal na IndexedDB. Awtomatikong ipapadala pagbalik ng signal.',
-      privacyTitle: 'Garantiya sa Privacy (RA 10173)',
+      offlineQueuedDesktopSub: 'Naka-save sa teleponong ito. Awtomatikong ipapadala pagbalik ng signal.',
+      privacyTitle: 'Protektado ang Iyong Privacy',
       privacyBody:
         'Kategorya ng insidente, purok, estado ng responder, nakatalagang team, at opisyal na tala lamang ang nakikita rito. Protektado ang pangalan, numero, at eksaktong address.',
       latestRemark: 'Pinakabagong Opisyal na Tala',
@@ -294,8 +295,8 @@ export const copy = {
     preparedness: {
       titleMobile: 'Paghahanda',
       titleDesktop: 'Paghahanda at Hotlines',
-      subMobile: '100% naka-cache offline • Gumagana walang signal',
-      subDesktop: '100% naka-cache offline sa PWA • Magagamit kahit walang kuryente o signal',
+      subMobile: 'Magagamit kahit walang signal',
+      subDesktop: 'Magagamit kahit walang signal • Bumubukas kahit brownout o walang signal',
       hotlinesTitle: 'Emergency Hotlines',
       callNow: 'Tumawag',
       goBagTitleMobile: 'Go-Bag Checklist',
@@ -303,9 +304,9 @@ export const copy = {
       packedSuffix: 'Handa na',
       pagasaTitleMobile: 'Antas ng Ulan (PAGASA)',
       pagasaTitleDesktop: 'Gabay sa Babala ng Ulan (PAGASA)',
-      hybridTitle: 'Paalala sa Hybrid na Babala',
+      hybridTitle: 'Patuloy na Makinig sa Sirena at Tanod',
       hybridBody:
-        'Ang ALERTAYO ay katuwang — hindi pamalit — sa pisikal na sirena, megaphones, radyo, at nagpapatrolyang tanod ng Barangay Riverside.',
+        'Ang ALERTAYO ay katuwang — hindi pamalit — sa pisikal na sirena, megaphones, radyo, at nagpapatrolyang tanod ng {brgyOfficial}.',
     },
     status: {
       received: 'Natanggap',
@@ -317,6 +318,32 @@ export const copy = {
   },
 } as const;
 
-export function getCopy(lang: Language) {
-  return copy[lang];
+type Copy = (typeof copy)[Language];
+
+function fillDeep<T>(value: T, tokens: Record<string, string>): T {
+  if (typeof value === 'string') return fillTokens(value, tokens) as T;
+  if (Array.isArray(value)) return value.map((v) => fillDeep(v, tokens)) as T;
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = fillDeep(v, tokens);
+    return out as T;
+  }
+  return value;
+}
+
+const cache = new Map<string, Copy>();
+
+/**
+ * UI copy for a language, with barangay placeholders ({brgyShort},
+ * {waterway}, …) filled in for the given barangay profile.
+ */
+export function getCopy(lang: Language, profile?: BarangayProfile): Copy {
+  const p = profile ?? getBarangayProfile(null);
+  const key = `${lang}:${p.id}`;
+  let hit = cache.get(key);
+  if (!hit) {
+    hit = fillDeep(copy[lang] as Copy, barangayTokens(p));
+    cache.set(key, hit);
+  }
+  return hit;
 }

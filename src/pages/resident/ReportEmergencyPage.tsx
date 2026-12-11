@@ -15,7 +15,8 @@ import {
 } from 'lucide-react';
 import { ResidentShell } from '../../components/layout/ResidentShell';
 import { getCopy } from '../../data/i18n';
-import { PUROK_FULL_LABELS } from '../../data/brgyRiversideGeoJson';
+import { purokShortName } from '../../data/barangays';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 import { compressPhotoToLimit } from '../../utils/compressPhoto';
 import type {
@@ -24,9 +25,9 @@ import type {
   UrgencyLevel,
 } from '../../types/domain';
 
-const RiversideSafeMap = lazy(() =>
-  import('../../components/map/RiversideSafeMap').then((mod) => ({
-    default: mod.RiversideSafeMap,
+const BarangaySafeMap = lazy(() =>
+  import('../../components/map/BarangaySafeMap').then((mod) => ({
+    default: mod.BarangaySafeMap,
   })),
 );
 
@@ -43,20 +44,19 @@ export const ReportEmergencyPage: React.FC = () => {
     submitEmergencyReport,
     syncOfflineQueue,
   } = useAlertayoStore();
-  const t = getCopy(lang);
+  const barangay = useActiveBarangay();
+  const t = getCopy(lang, barangay);
 
   const [category, setCategory] = useState<IncidentCategory>('rescue');
   const [urgency, setUrgency] = useState<UrgencyLevel>('high');
-  const [purok, setPurok] = useState('P1');
-  const [landmark, setLandmark] = useState('Alley 3, Blue Gate');
-  const [pinCoords, setPinCoords] = useState<[number, number]>([14.3321, 121.0281]);
-  const [reporterName, setReporterName] = useState('Erlinda Naag');
+  const [purok, setPurok] = useState(barangay.puroks[0]?.code ?? 'P1');
+  const [landmark, setLandmark] = useState('Near the blue gate');
+  const [pinCoords, setPinCoords] = useState<[number, number]>(barangay.map.defaultPin);
+  const [reporterName, setReporterName] = useState(barangay.seed.incidents[0]?.reporterName ?? '');
   const [reporterPhone, setReporterPhone] = useState('0917-482-9910');
   const [householdMembers, setHouseholdMembers] = useState<number>(4);
   const [priorityFlags, setPriorityFlags] = useState<PriorityFlag[]>(['senior', 'infant']);
-  const [description, setDescription] = useState(
-    'Water entered ground floor. Need assistance moving 1 senior citizen and 1 infant to Riverside Covered Court.',
-  );
+  const [description, setDescription] = useState(barangay.sampleReportDescription);
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>();
   const [photoSizeKb, setPhotoSizeKb] = useState<number | undefined>();
   const [consentChecked, setConsentChecked] = useState(true);
@@ -83,7 +83,7 @@ export const ReportEmergencyPage: React.FC = () => {
       useAlertayoStore.getState().pushToast({
         tone: 'danger',
         title: 'Photo could not be processed',
-        subtitle: 'Please select a standard JPEG or PNG photo.',
+        subtitle: 'Please choose a different photo from your gallery.',
       });
     }
   };
@@ -101,15 +101,15 @@ export const ReportEmergencyPage: React.FC = () => {
             : category === 'blocked_road'
               ? 'Blocked Road'
               : category === 'damaged_infra'
-                ? 'Damaged Infra'
+                ? 'Damaged Property'
                 : 'Medical / Relief';
 
       const res = await submitEmergencyReport({
         category,
         categoryLabel,
         urgency,
-        purok: `Purok ${purok.replace('P', '')}`,
-        landmark: landmark.trim() || 'Barangay Riverside',
+        purok: purokShortName(barangay, purok),
+        landmark: landmark.trim() || barangay.officialName,
         lat: pinCoords[0],
         lng: pinCoords[1],
         reporterName: reporterName.trim() || 'Resident',
@@ -264,7 +264,7 @@ export const ReportEmergencyPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setOffline(!isOffline)}
-            title="Toggle Offline Simulation (AC-02)"
+            title="Switch between online and offline mode"
             className="liquid-glass-header-pill btn-tactile mt-1 flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-semibold text-white"
           >
             {isOffline ? (
@@ -360,9 +360,9 @@ export const ReportEmergencyPage: React.FC = () => {
                 aria-label="Purok"
                 className="h-[42px] w-full rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] px-3 py-0 text-[13px] font-medium leading-[42px] text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30"
               >
-                {['P1', 'P2', 'P3', 'P4', 'P5', 'P6'].map((p) => (
-                  <option key={p} value={p}>
-                    Purok {p.replace('P', '')}
+                {barangay.puroks.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {purokShortName(barangay, p.code)}
                   </option>
                 ))}
               </select>
@@ -477,7 +477,7 @@ export const ReportEmergencyPage: React.FC = () => {
             <Camera className="h-4 w-4 shrink-0" strokeWidth={1.6} />
             <span className="truncate">
               {photoSizeKb
-                ? `Photo attached (${photoSizeKb} KB JPEG ≤300 KB)`
+                ? (lang === 'fil' ? 'May nakalakip na larawan' : 'Photo attached')
                 : t.report.attachPhotoMobile}
             </span>
           </button>
@@ -525,12 +525,12 @@ export const ReportEmergencyPage: React.FC = () => {
             {isOffline ? (
               <>
                 <WifiOff className="h-4 w-4 text-[#fde047]" />
-                <span>Offline Simulation Active (IndexedDB Queue)</span>
+                <span>Offline Mode • Reports Saved on This Device</span>
               </>
             ) : (
               <>
                 <Wifi className="h-4 w-4 text-[#86efac]" />
-                <span>Online • Click to Test Offline Mode</span>
+                <span>Online • Switch to Offline Mode</span>
               </>
             )}
           </button>
@@ -638,9 +638,9 @@ export const ReportEmergencyPage: React.FC = () => {
                     aria-label="Purok"
                     className="h-[48px] rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] px-4 text-[13px] font-medium text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30"
                   >
-                    {Object.entries(PUROK_FULL_LABELS).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
+                    {barangay.puroks.map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.label}
                       </option>
                     ))}
                   </select>
@@ -661,11 +661,11 @@ export const ReportEmergencyPage: React.FC = () => {
                   <Suspense
                     fallback={
                       <div className="flex h-full items-center justify-center bg-[#eaf1f6] text-[12px] text-[#64748b]">
-                        Loading GPS picker…
+                        Loading map…
                       </div>
                     }
                   >
-                    <RiversideSafeMap
+                    <BarangaySafeMap
                       shelters={shelters}
                       routes={safeRoutes}
                       theme={theme}
@@ -798,7 +798,7 @@ export const ReportEmergencyPage: React.FC = () => {
                   <Camera className="h-4 w-4" strokeWidth={1.6} />
                   <span>
                     {photoSizeKb
-                      ? `Compressed photo ready (${photoSizeKb} KB JPEG ≤300 KB)`
+                      ? (lang === 'fil' ? 'May nakalakip na larawan' : 'Photo attached')
                       : t.report.attachPhotoDesktop}
                   </span>
                 </button>

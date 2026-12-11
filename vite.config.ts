@@ -15,10 +15,10 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {
-        name: 'ALERTAYO — Barangay Riverside Emergency Portal',
+        name: 'ALERTAYO — San Pedro Barangay Emergency Portal',
         short_name: 'ALERTAYO',
         description:
-          'Alerto tayo. Aksyon tayo. Offline-first disaster preparedness & safe routing for Barangay Riverside, San Pedro, Laguna.',
+          'Alerto tayo. Aksyon tayo. Offline-first disaster preparedness & safe routing for Barangay Cuyab, Barangay Riverside & other San Pedro, Laguna barangays.',
         theme_color: '#174b8a',
         background_color: '#eceff3',
         display: 'standalone',

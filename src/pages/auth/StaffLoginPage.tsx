@@ -6,12 +6,9 @@ import { AlertayoLogoLockup } from '../../components/brand/AppMark';
 import { AtmosphericBackdrop } from '../../components/atmosphere/AtmosphericBackdrop';
 import { StormOrb } from '../../components/atmosphere/StormOrb';
 import { LiveBannerCarousel } from '../../components/advisory/LiveBannerCarousel';
-import {
-  DEFAULT_BARANGAY_ADMIN_USER,
-  DEFAULT_CDRRMO_USER,
-  DEFAULT_SYSADMIN_USER,
-  DEFAULT_TANOD_USER,
-} from '../../data/seedData';
+import { DEFAULT_CDRRMO_USER, DEFAULT_SYSADMIN_USER } from '../../data/seedData';
+import { BARANGAY_PROFILES, buildBarangayStaffUser } from '../../data/barangays';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 import type { StaffRole } from '../../types/domain';
 
@@ -30,26 +27,61 @@ export const StaffLoginPage: React.FC = () => {
     signOutStaff,
   } = useAlertayoStore();
   const isFil = lang === 'fil';
+  const activeBarangay = useActiveBarangay();
+  const [loginBarangayId, setLoginBarangayId] = useState(activeBarangay.id);
 
   const [selectedRole, setSelectedRole] = useState<StaffRole | 'resident'>('tanod');
-  const [email, setEmail] = useState(DEFAULT_TANOD_USER.email);
-  const [password, setPassword] = useState('RiversideTanod2026!');
+  const [email, setEmail] = useState(
+    () => buildBarangayStaffUser('tanod', activeBarangay.id).email,
+  );
+  const [password, setPassword] = useState('AlertayoDemo2026!');
   const [showPassword, setShowPassword] = useState(false);
   const [keepSignedIn, setKeepSignedIn] = useState(true);
+
+  const isBarangayRole = selectedRole === 'tanod' || selectedRole === 'barangay_admin';
+
+  const defaultEmailFor = (role: StaffRole, barangayId: string) =>
+    role === 'system_admin'
+      ? DEFAULT_SYSADMIN_USER.email
+      : role === 'cdrrmo'
+        ? DEFAULT_CDRRMO_USER.email
+        : buildBarangayStaffUser(role, barangayId).email;
 
   const handleSelectRole = (role: StaffRole | 'resident') => {
     setSelectedRole(role);
     if (role === 'resident') return;
-    setEmail(
-      role === 'system_admin'
-        ? DEFAULT_SYSADMIN_USER.email
-        : role === 'cdrrmo'
-          ? DEFAULT_CDRRMO_USER.email
-          : role === 'barangay_admin'
-            ? DEFAULT_BARANGAY_ADMIN_USER.email
-            : DEFAULT_TANOD_USER.email,
-    );
+    setEmail(defaultEmailFor(role, loginBarangayId));
   };
+
+  const handleSelectBarangay = (id: string) => {
+    setLoginBarangayId(id);
+    if (selectedRole !== 'resident') setEmail(defaultEmailFor(selectedRole, id));
+  };
+
+  const renderBarangayField = (size: 'mobile' | 'desktop') =>
+    isBarangayRole ? (
+      <div>
+        <label
+          className={`${size === 'desktop' ? 'text-[13px]' : 'text-[12px]'} font-medium text-[var(--color-text-muted)]`}
+        >
+          {isFil ? 'Barangay na Nakatalaga' : 'Assigned Barangay'}
+        </label>
+        <select
+          value={loginBarangayId}
+          onChange={(e) => handleSelectBarangay(e.target.value)}
+          className={`${
+            size === 'desktop' ? 'mt-2 h-[54px] px-4 text-[14px]' : 'mt-1.5 h-[48px] px-3.5 text-[12.5px]'
+          } w-full rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] font-medium text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30`}
+        >
+          {BARANGAY_PROFILES.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.fullLabel}
+              {p.coverage === 'primary' ? (isFil ? ' (Pangunahin)' : ' (Primary)') : ''}
+            </option>
+          ))}
+        </select>
+      </div>
+    ) : null;
 
   const totalOcc = shelters.reduce((sum, s) => sum + s.occupancy, 0);
   const totalCap = shelters.reduce((sum, s) => sum + s.capacity, 0);
@@ -62,7 +94,7 @@ export const StaffLoginPage: React.FC = () => {
       handleOpenResidentPortal();
       return;
     }
-    signInStaffRole(selectedRole, email);
+    signInStaffRole(selectedRole, email, isBarangayRole ? loginBarangayId : undefined);
     navigate(
       selectedRole === 'system_admin'
         ? '/admin/system'
@@ -132,7 +164,7 @@ export const StaffLoginPage: React.FC = () => {
             Alerto tayo. Aksyon tayo.
           </p>
           <p className="mt-0.5 text-[11.5px] font-medium text-[#475569]">
-            Brgy. Riverside &amp; San Pedro City DRRMO
+            San Pedro City Barangays &amp; CDRRMO
           </p>
         </m.div>
 
@@ -185,7 +217,7 @@ export const StaffLoginPage: React.FC = () => {
             <div className="mt-4 space-y-3.5 rounded-[20px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4">
               <div className="flex items-center gap-2 font-display text-[14px] font-semibold text-[var(--color-text-primary)]">
                 <Users className="h-4 w-4 text-[#1d4ed8] dark:text-[#60a5fa]" />
-                <span>{isFil ? 'Walang Login para sa Residente' : 'Zero-Login Resident Access'}</span>
+                <span>{isFil ? 'Walang Login para sa Residente' : 'Residents Don’t Need to Sign In'}</span>
               </div>
               <p className="text-[12px] leading-relaxed text-[var(--color-text-muted)]">
                 {isFil
@@ -203,6 +235,7 @@ export const StaffLoginPage: React.FC = () => {
             </div>
           ) : (
           <div className="mt-4 space-y-3.5">
+            {renderBarangayField('mobile')}
             <div>
               <label className="text-[12px] font-medium text-[var(--color-text-muted)]">
                 Official Email
@@ -274,7 +307,7 @@ export const StaffLoginPage: React.FC = () => {
           advisory={advisory}
           advisoryFeed={advisoryFeed}
           lang={lang}
-          heading={isFil ? 'Live na Opisyal na Babala' : 'Live Public Banner Preview'}
+          heading={isFil ? 'Live na Opisyal na Babala' : 'Latest Official Advisories'}
           compact
           className="mt-4"
         />
@@ -330,7 +363,7 @@ export const StaffLoginPage: React.FC = () => {
                 Alerto tayo. Aksyon tayo.
               </p>
               <p className="mt-1.5 max-w-[460px] text-[13.5px] font-medium leading-relaxed text-[#334155]">
-                Unified typhoon early-warning, incident triage, and evacuation coordination platform for Barangay Riverside &amp; San Pedro City DRRMO.
+                Unified typhoon early-warning, incident triage, and evacuation coordination platform for {BARANGAY_PROFILES.map((p) => p.officialName).join(', ')} &amp; San Pedro City DRRMO.
               </p>
             </div>
           </section>
@@ -340,7 +373,7 @@ export const StaffLoginPage: React.FC = () => {
             advisory={advisory}
             advisoryFeed={advisoryFeed}
             lang={lang}
-            heading={isFil ? 'Live na Opisyal na Babala (Carousel)' : 'Live Public Banner Preview'}
+            heading={isFil ? 'Live na Opisyal na Babala' : 'Latest Official Advisories'}
           />
 
           {/* Two 280x162 KPI Cards */}
@@ -395,8 +428,8 @@ export const StaffLoginPage: React.FC = () => {
             </h2>
             <p className="mt-1.5 text-[14px] text-[var(--color-text-muted)]">
               {isFil
-                ? 'Piliin ang inyong tungkulin sa Barangay Riverside o San Pedro CDRRMO.'
-                : 'Choose your Barangay Riverside or San Pedro City DRRM role below.'}
+                ? 'Piliin ang inyong tungkulin sa barangay o sa San Pedro CDRRMO.'
+                : 'Choose your barangay or San Pedro City DRRM role below.'}
             </p>
 
             {/* 1-Tap 5-Portal Switcher (Resident No-Login + 4 Verified LGU Roles) */}
@@ -449,6 +482,7 @@ export const StaffLoginPage: React.FC = () => {
               </div>
             ) : (
             <div className="mt-7 space-y-5">
+              {renderBarangayField('desktop')}
               <div>
                 <label className="text-[13px] font-medium text-[var(--color-text-muted)]">
                   Official Email Address
@@ -522,7 +556,7 @@ export const StaffLoginPage: React.FC = () => {
           {/* Resident Zero-Login Callout Card (600x198 r=32) */}
           <section className="liquid-glass-card rounded-[32px] p-9">
             <h3 className="font-display text-[18px] font-semibold text-[var(--color-text-primary)]">
-              Are you a Barangay Riverside Resident?
+              Are you a {activeBarangay.officialName} Resident?
             </h3>
             <p className="mt-2 text-[13px] leading-relaxed text-[var(--color-text-muted)]">
               Residents never need an account to view typhoon alerts, find open shelters &amp; safe routes, submit emergency requests, or track live responder updates.

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
 import { Check, Copy, MessageSquareText } from 'lucide-react';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 import type { AlertLevel, Language } from '../../types/domain';
@@ -22,7 +23,8 @@ function buildSmsText({
   messageEn,
   messageFil,
   lang,
-}: Omit<SmsBlastCardProps, 'compact'>): string {
+  barangaySender,
+}: Omit<SmsBlastCardProps, 'compact'> & { barangaySender: string }): string {
   const isFil = lang === 'fil';
   const levelTag =
     level === 'red'
@@ -41,7 +43,7 @@ function buildSmsText({
             ? 'ALL-CLEAR'
             : 'INFO';
 
-  const sender = scope === 'city' ? 'SAN PEDRO CDRRMO' : 'BRGY RIVERSIDE';
+  const sender = scope === 'city' ? 'SAN PEDRO CDRRMO' : barangaySender;
   const rawBody = (isFil ? messageFil : messageEn)
     .replace(/\s+/g, ' ')
     .replace(/—|–/g, '-')
@@ -77,10 +79,11 @@ export const SmsBlastCard: React.FC<SmsBlastCardProps> = ({
   const pushToast = useAlertayoStore((s) => s.pushToast);
   const [copied, setCopied] = useState(false);
   const isFil = lang === 'fil';
+  const barangaySender = useActiveBarangay().smsSender;
 
   const smsText = useMemo(
-    () => buildSmsText({ scope, level, areaTag, messageEn, messageFil, lang }),
-    [scope, level, areaTag, messageEn, messageFil, lang],
+    () => buildSmsText({ scope, level, areaTag, messageEn, messageFil, lang, barangaySender }),
+    [scope, level, areaTag, messageEn, messageFil, lang, barangaySender],
   );
 
   const charCount = smsText.length;
@@ -102,7 +105,7 @@ export const SmsBlastCard: React.FC<SmsBlastCardProps> = ({
       }
       setCopied(true);
       pushToast({
-        title: isFil ? 'Nakopya ang 160-Char SMS Blast' : '160-Char SMS Blast Copied',
+        title: isFil ? 'Nakopya ang SMS' : 'SMS Text Copied',
         subtitle: isFil
           ? `${charCount}/160 letra (1 SMS) • Handa nang i-paste sa keypad/LGU SMS blast.`
           : `${charCount}/160 chars (1 SMS segment) • Ready to send to keypad phones.`,
@@ -130,7 +133,7 @@ export const SmsBlastCard: React.FC<SmsBlastCardProps> = ({
         <div className="flex items-center gap-1.5">
           <MessageSquareText className="h-3.5 w-3.5 shrink-0 text-[#1d4ed8] dark:text-[#60a5fa]" />
           <span className="font-display text-[12px] font-semibold text-[var(--color-text-primary)]">
-            {isFil ? '160-Char SMS Blast (Keypad Phones)' : '160-Char SMS Blast (No-Internet Bridge)'}
+            {isFil ? '160-Character na SMS (para sa keypad phone)' : '160-Character SMS Text (for phones without internet)'}
           </span>
         </div>
         <span className="rounded-full bg-[var(--color-success-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--color-success)] tabular-nums">

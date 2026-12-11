@@ -6,6 +6,7 @@ import { ResponderShell } from '../../components/layout/ResponderShell';
 import type { CityMapBarangayNode } from '../../components/map/SanPedroCityMap';
 import { CITY_BARANGAYS } from '../../data/seedData';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
+import { useLiveBarangaySummaries } from '../../hooks/useActiveBarangay';
 
 const SanPedroCityMap = lazy(() =>
   import('../../components/map/SanPedroCityMap').then((mod) => ({
@@ -13,9 +14,9 @@ const SanPedroCityMap = lazy(() =>
   })),
 );
 
-const RiversideSafeMap = lazy(() =>
-  import('../../components/map/RiversideSafeMap').then((mod) => ({
-    default: mod.RiversideSafeMap,
+const BarangaySafeMap = lazy(() =>
+  import('../../components/map/BarangaySafeMap').then((mod) => ({
+    default: mod.BarangaySafeMap,
   })),
 );
 
@@ -24,88 +25,45 @@ const SPRING_PILL = { type: 'spring' as const, bounce: 0, duration: 0.34 };
 /**
  * Dedicated San Pedro CDRRMO City-Wide Operations Map (/cdrrmo/map).
  * Default mode shows all monitored San Pedro City barangay command nodes
- * (completely distinct from Barangay Riverside's street-level map), with
- * a 1-tap toggle to drill into the Riverside Pilot street corridor.
+ * (distinct from the barangay street-level maps), with a 1-tap toggle to
+ * drill into the street corridor of any live barangay (Cuyab, Riverside, …).
  */
 export const CdrrmoMapPage: React.FC = () => {
   const navigate = useNavigate();
-  const { theme, advisory, shelters, safeRoutes, incidents, reliefStock } =
-    useAlertayoStore();
+  const theme = useAlertayoStore((st) => st.theme);
+  const activeBarangayId = useAlertayoStore((st) => st.activeBarangayId);
+  const liveBarangays = useLiveBarangaySummaries();
 
   const [viewMode, setViewMode] = useState<'city' | 'pilot'>('city');
-  const [selectedBarangayId, setSelectedBarangayId] = useState<string>('brgy-riverside');
+  const [selectedBarangayId, setSelectedBarangayId] = useState<string>(activeBarangayId);
 
-  const riversideOcc = shelters.reduce((sum, s) => sum + s.occupancy, 0);
-  const riversideCap = shelters.reduce((sum, s) => sum + s.capacity, 0);
-  const riversideCritCount = incidents.filter(
-    (i) => !i.mergedIntoCode && i.urgency === 'high' && i.status !== 'resolved',
-  ).length;
-  const waterCritical = reliefStock.some(
-    (item) => item.id === 'rs-water' && item.status === 'critical',
-  );
-
+  /* Live barangays (Cuyab, Riverside, …) use real-time ops data; others use city rollups. */
   const cityNodes: CityMapBarangayNode[] = [
-    {
-      id: 'brgy-riverside',
-      name: 'Brgy. Riverside (Live Pilot)',
-      shortName: 'Riverside',
-      corridor: 'San Isidro River Corridor',
-      lat: 14.3342,
-      lng: 121.0298,
-      alertLevel: advisory.level,
-      evacuees: riversideOcc,
-      capacity: riversideCap,
-      escalationsLabel: `${riversideCritCount} Crit • ${waterCritical ? '1 Water Req' : 'Water OK'}`,
+    ...liveBarangays.map((b) => ({
+      id: b.profile.id,
+      name: `${b.profile.shortLabel} (Live${b.profile.coverage === 'primary' ? ' • Primary' : ''})`,
+      shortName: b.profile.name,
+      corridor: b.profile.corridor,
+      lat: b.profile.map.center[0],
+      lng: b.profile.map.center[1],
+      alertLevel: b.ops.advisory.level,
+      evacuees: b.evacuees,
+      capacity: b.capacity,
+      escalationsLabel: `${b.criticalIncidents} Crit • ${b.waterCritical ? '1 Water Req' : 'Water OK'}`,
       isLivePilot: true,
-    },
-    {
-      id: 'brgy-landayan',
-      name: CITY_BARANGAYS[0].name,
-      shortName: 'Landayan',
-      corridor: 'Laguna de Bay Lakeshore',
-      lat: 14.3695,
-      lng: 121.0595,
-      alertLevel: CITY_BARANGAYS[0].alertLevel,
-      evacuees: CITY_BARANGAYS[0].evacuees,
-      capacity: CITY_BARANGAYS[0].capacity,
-      escalationsLabel: CITY_BARANGAYS[0].escalationsLabel,
-    },
-    {
-      id: 'brgy-cuyab',
-      name: CITY_BARANGAYS[1].name,
-      shortName: 'Cuyab',
-      corridor: 'Lakeshore / Urban',
-      lat: 14.3532,
-      lng: 121.0665,
-      alertLevel: CITY_BARANGAYS[1].alertLevel,
-      evacuees: CITY_BARANGAYS[1].evacuees,
-      capacity: CITY_BARANGAYS[1].capacity,
-      escalationsLabel: CITY_BARANGAYS[1].escalationsLabel,
-    },
-    {
-      id: 'brgy-san-antonio',
-      name: CITY_BARANGAYS[2].name,
-      shortName: 'San Antonio',
-      corridor: 'Central Urban Corridor',
-      lat: 14.3448,
-      lng: 121.0445,
-      alertLevel: CITY_BARANGAYS[2].alertLevel,
-      evacuees: CITY_BARANGAYS[2].evacuees,
-      capacity: CITY_BARANGAYS[2].capacity,
-      escalationsLabel: CITY_BARANGAYS[2].escalationsLabel,
-    },
-    {
-      id: 'brgy-nueva',
-      name: CITY_BARANGAYS[3].name,
-      shortName: 'Nueva',
-      corridor: 'Town Proper / Highway',
-      lat: 14.3608,
-      lng: 121.0368,
-      alertLevel: CITY_BARANGAYS[3].alertLevel,
-      evacuees: CITY_BARANGAYS[3].evacuees,
-      capacity: CITY_BARANGAYS[3].capacity,
-      escalationsLabel: CITY_BARANGAYS[3].escalationsLabel,
-    },
+    })),
+    ...CITY_BARANGAYS.map((b) => ({
+      id: b.id,
+      name: b.name,
+      shortName: b.name.replace(/^Barangay /, ''),
+      corridor: b.corridor,
+      lat: b.lat ?? 14.3515,
+      lng: b.lng ?? 121.046,
+      alertLevel: b.alertLevel,
+      evacuees: b.evacuees,
+      capacity: b.capacity,
+      escalationsLabel: b.escalationsLabel,
+    })),
   ];
 
   const selectedNode =
@@ -113,7 +71,12 @@ export const CdrrmoMapPage: React.FC = () => {
   const selectedPct = Math.round(
     (selectedNode.evacuees / Math.max(1, selectedNode.capacity)) * 100,
   );
-  const visibleIncidents = incidents.filter((i) => !i.mergedIntoCode);
+  /* Street drill-down: the selected node if it is live, otherwise the active barangay. */
+  const drill =
+    liveBarangays.find((b) => b.profile.id === selectedBarangayId) ??
+    liveBarangays.find((b) => b.isActive) ??
+    liveBarangays[0];
+  const visibleIncidents = drill.ops.incidents.filter((i) => !i.mergedIntoCode);
 
   const getAlertPill = (lvl: string) => {
     if (lvl === 'red')
@@ -130,7 +93,7 @@ export const CdrrmoMapPage: React.FC = () => {
       title="San Pedro City Tactical Map"
       mobileSubline="City EOC • 27-Brgy Map"
     >
-      {/* Mode Switcher Pill (City 27-Brgy Overview vs Riverside Pilot Street View) */}
+      {/* Mode Switcher Pill (City 27-Brgy Overview vs Live Barangay Street View) */}
       <div className="liquid-glass-card-strong mt-4 flex h-[44px] w-full max-w-[380px] items-center rounded-full p-1 lg:mt-0 lg:mb-5">
         <button
           type="button"
@@ -166,7 +129,7 @@ export const CdrrmoMapPage: React.FC = () => {
               className="absolute inset-0 rounded-full bg-[#0f2d4a] dark:bg-white"
             />
           )}
-          <span className="relative z-10">Riverside Pilot Streets</span>
+          <span className="relative z-10">{drill.profile.name} Streets</span>
         </button>
       </div>
 
@@ -178,12 +141,12 @@ export const CdrrmoMapPage: React.FC = () => {
               <h2 className="font-display text-[16px] font-semibold text-[var(--color-text-primary)] lg:text-[18px]">
                 {viewMode === 'city'
                   ? 'San Pedro City Command Nodes & Lakeshore Watch'
-                  : 'Brgy. Riverside Pilot — Live Safe Corridors'}
+                  : `${drill.profile.shortLabel} — Live Safe Corridors`}
               </h2>
               <p className="text-[11.5px] text-[var(--color-text-muted)]">
                 {viewMode === 'city'
                   ? 'Tap any barangay node to inspect evacuee capacity & alert posture'
-                  : 'Live GeoJSON evacuation routes, shelters & critical incident clusters'}
+                  : 'Live evacuation routes, shelters & critical incident areas'}
               </p>
             </div>
           </div>
@@ -205,15 +168,17 @@ export const CdrrmoMapPage: React.FC = () => {
                   className="h-full w-full"
                 />
               ) : (
-                <RiversideSafeMap
-                  shelters={shelters}
-                  routes={safeRoutes}
+                <BarangaySafeMap
+                  key={drill.profile.id}
+                  profile={drill.profile}
+                  shelters={drill.ops.shelters}
+                  routes={drill.ops.safeRoutes}
                   incidents={visibleIncidents}
                   showShelters
                   showRoutes
                   showIncidents
                   showClusters
-                  badgeLabel="CDRRMO Pilot Drill-Down"
+                  badgeLabel={`CDRRMO Drill-Down • ${drill.profile.shortLabel}`}
                   theme={theme}
                   className="h-full w-full"
                 />
@@ -286,7 +251,7 @@ export const CdrrmoMapPage: React.FC = () => {
                 onClick={() => setViewMode(viewMode === 'city' ? 'pilot' : 'city')}
                 className="btn-tactile flex h-[40px] items-center justify-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] text-[11.5px] font-semibold text-[var(--color-text-primary)]"
               >
-                {viewMode === 'city' ? 'Pilot Streets' : 'Back to City'}
+                {viewMode === 'city' ? `${drill.profile.name} Streets` : 'Back to City'}
               </button>
             </div>
           </section>

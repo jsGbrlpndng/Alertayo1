@@ -7,13 +7,14 @@ import { StormOrb } from '../../components/atmosphere/StormOrb';
 import { ListenButton } from '../../components/accessibility/ListenButton';
 import { LiveBannerCarousel } from '../../components/advisory/LiveBannerCarousel';
 import { getCopy } from '../../data/i18n';
-import { PUROK_LIST } from '../../data/brgyRiversideGeoJson';
-import { EMERGENCY_HOTLINES } from '../../data/seedData';
+import { getEmergencyHotlines, getPurokFilterList } from '../../data/barangays';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
+import { getIncidentSpotlight } from '../../utils/incidentSpotlight';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 
-const RiversideSafeMap = lazy(() =>
-  import('../../components/map/RiversideSafeMap').then((mod) => ({
-    default: mod.RiversideSafeMap,
+const BarangaySafeMap = lazy(() =>
+  import('../../components/map/BarangaySafeMap').then((mod) => ({
+    default: mod.BarangaySafeMap,
   })),
 );
 
@@ -39,17 +40,27 @@ export const PublicHomePage: React.FC = () => {
     toggleCalmMode,
   } = useAlertayoStore();
 
-  const [quickCode, setQuickCode] = useState('ALR-2026-0104');
-  const t = getCopy(lang);
+  const [quickCode, setQuickCode] = useState(
+    () => getIncidentSpotlight(useAlertayoStore.getState().incidents).sampleCodes[0] ?? '',
+  );
+  const barangay = useActiveBarangay();
+  const incidentsForCode = useAlertayoStore((s) => s.incidents);
+  const t = getCopy(lang, barangay);
+  const EMERGENCY_HOTLINES = getEmergencyHotlines(barangay);
+  const PUROK_LIST = getPurokFilterList(barangay);
+  const gaugeLabel =
+    lang === 'fil'
+      ? barangay.waterway.gaugeLabel.replace('River Level Gauge', 'Sukatan ng Tubig sa Ilog')
+      : barangay.waterway.gaugeLabel;
   const coveredCourt = shelters[0];
   const coveredPct = Math.round((coveredCourt.occupancy / coveredCourt.capacity) * 100);
   const voiceSummary = calmMode
     ? lang === 'fil'
-      ? `Normal ang panahon sa Barangay Riverside. ${t.home.normalBody}`
-      : `Weather is normal in Barangay Riverside. ${t.home.normalBody}`
+      ? `Normal ang panahon sa ${barangay.officialName}. ${t.home.normalBody}`
+      : `Weather is normal in ${barangay.officialName}. ${t.home.normalBody}`
     : lang === 'fil'
-      ? `Babala mula sa Barangay Riverside: ${advisory.rainfallMm} millimeters ng ulan. Ang Ilog San Isidro ay nasa ${advisory.riverLevelM.toFixed(1)} metro. ${advisory.guidanceFil[0]} ${advisory.dangerNoteFil}`
-      : `Official alert for Barangay Riverside: ${advisory.rainfallMm} millimeters per hour rainfall. San Isidro River is at ${advisory.riverLevelM.toFixed(1)} meters and ${advisory.riverTrend}. ${advisory.guidanceEn[0]} ${advisory.dangerNoteEn}`;
+      ? `Babala mula sa ${barangay.officialName}: ${advisory.rainfallMm} millimeters ng ulan. Ang ${barangay.waterway.nameFil} ay nasa ${advisory.riverLevelM.toFixed(1)} metro. ${advisory.guidanceFil[0]} ${advisory.dangerNoteFil}`
+      : `Official alert for ${barangay.officialName}: ${advisory.rainfallMm} millimeters per hour rainfall. ${barangay.waterway.nameEn} is at ${advisory.riverLevelM.toFixed(1)} meters and ${advisory.riverTrend}. ${advisory.guidanceEn[0]} ${advisory.dangerNoteEn}`;
   const isLargeAPlus = textScale === 'large';
 
   const handleQuickTrack = (e: React.FormEvent) => {
@@ -72,7 +83,7 @@ export const PublicHomePage: React.FC = () => {
               <button
                 type="button"
                 onClick={toggleCalmMode}
-                title="Preview Calm Weather Empty State"
+                title="Show calm weather view"
                 className="liquid-glass-header-pill btn-tactile flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-medium text-white/90"
               >
                 <CloudSun className="h-3 w-3" strokeWidth={1.7} />
@@ -159,7 +170,7 @@ export const PublicHomePage: React.FC = () => {
               advisory={advisory}
               advisoryFeed={advisoryFeed}
               lang={lang}
-              heading={lang === 'fil' ? 'Live na Opisyal na Babala' : 'Live Public Banner Preview'}
+              heading={lang === 'fil' ? 'Live na Opisyal na Babala' : 'Latest Official Advisories'}
               showVoice
               compact
             />
@@ -241,7 +252,7 @@ export const PublicHomePage: React.FC = () => {
                 className="liquid-glass-card btn-tactile flex flex-col justify-between rounded-[26px] p-4 text-left"
               >
                 <span className="text-[12px] font-medium text-[var(--color-text-muted)]">
-                  {t.home.coveredCourt}
+                  {coveredCourt.shortName}
                 </span>
                 <div className="mt-2 font-display tabular-nums text-[30px] font-medium leading-none tracking-[-0.02em] text-[var(--color-text-primary)]">
                   {coveredPct}%
@@ -263,7 +274,7 @@ export const PublicHomePage: React.FC = () => {
                 </div>
               </m.button>
 
-              {/* San Isidro River Card with Animated Wave Shimmer */}
+              {/* Waterway Gauge Card with Animated Wave Shimmer */}
               <m.div
                 {...CARD_ENTER}
                 className="liquid-glass-card flex flex-col justify-between rounded-[26px] p-4"
@@ -275,7 +286,7 @@ export const PublicHomePage: React.FC = () => {
                   {advisory.riverLevelM.toFixed(1)}m
                 </div>
                 <div className="mt-1 text-[10px] font-medium text-[var(--color-text-muted)]">
-                  {lang === 'fil' ? 'Staff Gauge • Handa sa IoT' : 'Staff Gauge • IoT-Ready'}
+                  {gaugeLabel}
                 </div>
                 <div className="mt-2 flex items-center gap-2.5">
                   <span className="text-[12px] font-medium text-[var(--color-warning-ink)]">
@@ -304,7 +315,7 @@ export const PublicHomePage: React.FC = () => {
               advisory={advisory}
               advisoryFeed={advisoryFeed}
               lang={lang}
-              heading={lang === 'fil' ? 'Live na Opisyal na Babala' : 'Live Public Banner Preview'}
+              heading={lang === 'fil' ? 'Live na Opisyal na Babala' : 'Latest Official Advisories'}
               filterPuroks={selectedPuroks}
               purokOptions={PUROK_LIST.slice(0, 6)}
               onTogglePurok={togglePurokFilter}
@@ -462,7 +473,7 @@ export const PublicHomePage: React.FC = () => {
                 className="liquid-glass-header-pill btn-tactile flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11.5px] font-medium text-white/95 hover:bg-white/30"
               >
                 <CloudSun className="h-3.5 w-3.5" strokeWidth={1.7} />
-                <span>{calmMode ? 'Switch to Orange Storm View' : 'Preview Calm Weather State'}</span>
+                <span>{calmMode ? 'Show Storm Warning' : 'Show Calm Weather'}</span>
               </button>
             </div>
             <button
@@ -488,7 +499,7 @@ export const PublicHomePage: React.FC = () => {
                 className="liquid-glass-card btn-tactile flex h-[156px] flex-col justify-between rounded-[28px] p-5 text-left hover:-translate-y-0.5"
               >
                 <span className="text-[13px] font-medium text-[var(--color-text-muted)]">
-                  {t.home.coveredCourt}
+                  {coveredCourt.shortName}
                 </span>
                 <div className="font-display tabular-nums text-[34px] font-medium leading-none tracking-[-0.02em] text-[var(--color-text-primary)]">
                   {coveredPct}%
@@ -510,7 +521,7 @@ export const PublicHomePage: React.FC = () => {
                 </div>
               </m.button>
 
-              {/* San Isidro River 204x156 */}
+              {/* Waterway Gauge 204x156 */}
               <m.div
                 {...CARD_ENTER}
                 className="liquid-glass-card flex h-[156px] flex-col justify-between rounded-[28px] p-5"
@@ -525,7 +536,7 @@ export const PublicHomePage: React.FC = () => {
                     {advisory.riverLevelM.toFixed(1)}m
                   </div>
                   <div className="mt-1 text-[10.5px] font-medium text-[var(--color-text-muted)]">
-                    {lang === 'fil' ? 'Staff Gauge • Handa sa IoT' : 'Staff Gauge • IoT-Ready'}
+                    {gaugeLabel}
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
@@ -555,7 +566,7 @@ export const PublicHomePage: React.FC = () => {
               advisory={advisory}
               advisoryFeed={advisoryFeed}
               lang={lang}
-              heading={lang === 'fil' ? 'Live na Opisyal na Babala' : 'Live Public Banner Preview'}
+              heading={lang === 'fil' ? 'Live na Opisyal na Babala' : 'Latest Official Advisories'}
               filterPuroks={selectedPuroks}
               purokOptions={PUROK_LIST}
               onTogglePurok={togglePurokFilter}
@@ -564,7 +575,7 @@ export const PublicHomePage: React.FC = () => {
             />
           </div>
 
-          {/* MIDDLE COLUMN: Barangay Riverside Safe Routes Mini-Map Card (480x532 r=30) */}
+          {/* MIDDLE COLUMN: Barangay Safe Routes Mini-Map Card (480x532 r=30) */}
           <m.section
             {...CARD_ENTER}
             className="liquid-glass-card flex flex-col rounded-[30px] p-6"
@@ -586,11 +597,11 @@ export const PublicHomePage: React.FC = () => {
               <Suspense
                 fallback={
                   <div className="flex h-full items-center justify-center bg-[var(--color-surface-subtle)] text-[12px] text-[var(--color-text-muted)]">
-                    Loading offline GeoJSON map…
+                    Loading map…
                   </div>
                 }
               >
-                <RiversideSafeMap
+                <BarangaySafeMap
                   shelters={shelters}
                   routes={safeRoutes}
                   theme={theme}
@@ -720,7 +731,7 @@ export const PublicHomePage: React.FC = () => {
                     type="text"
                     value={quickCode}
                     onChange={(e) => setQuickCode(e.target.value.toUpperCase())}
-                    placeholder="ALR-2026-0104"
+                    placeholder={getIncidentSpotlight(incidentsForCode).sampleCodes[0] ?? 'ALR-2026-0000'}
                     aria-label="Tracking Reference Code"
                     className="h-[46px] min-w-0 flex-1 rounded-[16px] border border-[#1d4ed8]/80 bg-[var(--color-surface-input)] px-3.5 font-display text-[15px] font-semibold uppercase tracking-wide text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/35"
                   />
@@ -756,8 +767,8 @@ export const PublicHomePage: React.FC = () => {
                 </h2>
                 <p className="text-[11.5px] text-[var(--color-text-muted)]">
                   {lang === 'fil'
-                    ? 'Direktang 24/7 na linya ng tulong para sa Barangay Riverside at San Pedro City'
-                    : 'Direct 24/7 emergency response numbers for Barangay Riverside & San Pedro City'}
+                    ? `Direktang 24/7 na linya ng tulong para sa ${barangay.officialName} at San Pedro City`
+                    : `Direct 24/7 emergency response numbers for ${barangay.officialName} & San Pedro City`}
                 </p>
               </div>
             </div>

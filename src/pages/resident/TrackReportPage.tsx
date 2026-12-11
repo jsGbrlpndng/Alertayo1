@@ -5,15 +5,19 @@ import { Check, CloudUpload, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ResidentShell } from '../../components/layout/ResidentShell';
 import { ListenButton } from '../../components/accessibility/ListenButton';
 import { getCopy } from '../../data/i18n';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
+import { getIncidentSpotlight } from '../../utils/incidentSpotlight';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 
 export const TrackReportPage: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const { lang, offlineQueue, lookupTrackingCode, syncOfflineQueue } =
+  const { lang, offlineQueue, incidents, lookupTrackingCode, syncOfflineQueue } =
     useAlertayoStore();
-  const t = getCopy(lang);
+  const barangay = useActiveBarangay();
+  const t = getCopy(lang, barangay);
 
-  const initialCode = searchParams.get('code') || 'ALR-2026-0104';
+  const sampleCodes = getIncidentSpotlight(incidents).sampleCodes;
+  const initialCode = searchParams.get('code') || sampleCodes[0] || '';
   const [inputCode, setInputCode] = useState(initialCode.toUpperCase());
   const [activeCode, setActiveCode] = useState(initialCode.toUpperCase());
   const [syncing, setSyncing] = useState(false);
@@ -78,7 +82,7 @@ export const TrackReportPage: React.FC = () => {
             type="text"
             value={inputCode}
             onChange={(e) => setInputCode(e.target.value.toUpperCase())}
-            placeholder="ALR-2026-0104"
+            placeholder={sampleCodes[0] ?? 'ALR-2026-0000'}
             aria-label="Tracking Code"
             className="h-[48px] min-w-0 flex-1 rounded-[16px] border border-[#1d4ed8]/85 bg-[var(--color-surface-input)] px-3.5 font-display text-[15px] font-semibold uppercase tracking-wide text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/35"
           />
@@ -144,7 +148,7 @@ export const TrackReportPage: React.FC = () => {
 
               {report.mirroredFromCode && (
                 <p className="mt-2 rounded-[10px] bg-[var(--color-info-soft)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--color-info)]">
-                  Merged duplicate synced with {report.mirroredFromCode}
+                  Same emergency as report {report.mirroredFromCode} — status follows that report
                 </p>
               )}
 
@@ -248,7 +252,7 @@ export const TrackReportPage: React.FC = () => {
                   type="text"
                   value={inputCode}
                   onChange={(e) => setInputCode(e.target.value.toUpperCase())}
-                  placeholder="ALR-2026-0104"
+                  placeholder={sampleCodes[0] ?? 'ALR-2026-0000'}
                   className="h-[52px] min-w-0 flex-1 rounded-[16px] border border-[#1d4ed8]/85 bg-[var(--color-surface-input)] px-4 font-display text-[17px] font-semibold uppercase tracking-wide text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/35"
                 />
                 <button
@@ -263,7 +267,7 @@ export const TrackReportPage: React.FC = () => {
               </p>
               {/* Quick Test Pills (including merged duplicate 0103) */}
               <div className="mt-3 flex flex-wrap gap-1.5">
-                {['ALR-2026-0104', 'ALR-2026-0102', 'ALR-2026-0103'].map((code) => (
+                {sampleCodes.map((code) => (
                   <button
                     key={code}
                     type="button"
@@ -286,7 +290,7 @@ export const TrackReportPage: React.FC = () => {
                 <span>
                   {offlineQueue.length > 0
                     ? `${offlineQueue.length} ${t.track.offlineQueuedTitle}`
-                    : 'Offline Queue Empty (All Synced)'}
+                    : lang === 'fil' ? 'Walang ulat na naghihintay ipadala' : 'No reports waiting to be sent'}
                 </span>
               </div>
               {offlineQueue.length > 0 ? (
@@ -309,7 +313,7 @@ export const TrackReportPage: React.FC = () => {
                 </>
               ) : (
                 <p className="mt-2.5 text-[12.5px] text-[var(--color-text-muted)]">
-                  All offline reports have been transmitted to Barangay Riverside Desk in FIFO order.
+                  {lang === 'fil' ? 'Naipadala na sa barangay ang lahat ng ulat na naka-save sa teleponong ito.' : 'All reports saved on this phone have been sent to the barangay.'}
                 </p>
               )}
             </section>
@@ -361,13 +365,13 @@ export const TrackReportPage: React.FC = () => {
                     </div>
                   </div>
                   <p className="mt-1.5 text-[14px] text-[var(--color-text-muted)]">
-                    {report.categoryLabel} &nbsp;•&nbsp; {report.purok}, Barangay Riverside
+                    {report.categoryLabel} &nbsp;•&nbsp; {report.purok}, {report.barangayName ?? barangay.officialName}
                     &nbsp;•&nbsp; {report.sourceChannel}
                   </p>
 
                   {report.mirroredFromCode && (
                     <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-[var(--color-info-soft)] px-3.5 py-1 text-[12px] font-semibold text-[var(--color-info)]">
-                      Merged duplicate report — mirroring live milestones from{' '}
+                      Same emergency as report{' '}
                       {report.mirroredFromCode}
                     </div>
                   )}

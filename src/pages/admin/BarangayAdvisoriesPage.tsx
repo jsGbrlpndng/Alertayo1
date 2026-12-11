@@ -4,18 +4,18 @@ import { Check, ChevronDown, Lock, Radio, ShieldAlert } from 'lucide-react';
 import { ResponderShell } from '../../components/layout/ResponderShell';
 import { SmsBlastCard } from '../../components/advisory/SmsBlastCard';
 import { getAdvisoryBannerGradient } from '../../components/advisory/LiveBannerCarousel';
-import { ADVISORY_TEMPLATES } from '../../data/seedData';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
+import { purokShortName } from '../../data/barangays';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 import type { AlertLevel, RoutePassability } from '../../types/domain';
 
-const RiversideSafeMap = lazy(() =>
-  import('../../components/map/RiversideSafeMap').then((mod) => ({
-    default: mod.RiversideSafeMap,
+const BarangaySafeMap = lazy(() =>
+  import('../../components/map/BarangaySafeMap').then((mod) => ({
+    default: mod.BarangaySafeMap,
   })),
 );
 
 const SPRING_PILL = { type: 'spring' as const, bounce: 0, duration: 0.34 };
-const PUROKS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'] as const;
 
 interface TemplateSelectProps {
   value: string;
@@ -30,6 +30,7 @@ const AdvisoryTemplateSelect: React.FC<TemplateSelectProps> = ({
   variant,
   onChange,
 }) => {
+  const ADVISORY_TEMPLATES = useActiveBarangay().advisoryTemplates;
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const selected =
@@ -140,11 +141,15 @@ export const BarangayAdvisoriesPage: React.FC = () => {
   const isFil = lang === 'fil';
 
   const isReadOnlyTanod = staffUser?.role === 'tanod';
+  const barangay = useActiveBarangay();
+  const ADVISORY_TEMPLATES = barangay.advisoryTemplates;
+  const PUROKS = barangay.puroks.map((p) => p.code);
+  const ALL_PUROK_COUNT = PUROKS.length;
 
   const [activeTab, setActiveTab] = useState<'advisories' | 'roads'>('advisories');
   const [templateId, setTemplateId] = useState(ADVISORY_TEMPLATES[0].id);
   const [level, setLevel] = useState<AlertLevel | 'info'>('orange');
-  const [selectedPuroks, setSelectedPuroks] = useState<string[]>(['P1', 'P2']);
+  const [selectedPuroks, setSelectedPuroks] = useState<string[]>(() => [...barangay.defaultPuroks]);
   const [messageEn, setMessageEn] = useState(ADVISORY_TEMPLATES[0].messageEn);
   const [messageFil, setMessageFil] = useState(ADVISORY_TEMPLATES[0].messageFil);
   const [routeNotes, setRouteNotes] = useState<Record<string, string>>(() =>
@@ -175,7 +180,7 @@ export const BarangayAdvisoriesPage: React.FC = () => {
     e.preventDefault();
     if (isReadOnlyTanod) return;
     const purokTag =
-      selectedPuroks.length >= 6
+      selectedPuroks.length >= ALL_PUROK_COUNT
         ? 'All Puroks'
         : selectedPuroks.length > 2
           ? `${selectedPuroks[0]}–${selectedPuroks[selectedPuroks.length - 1]}`
@@ -228,7 +233,7 @@ export const BarangayAdvisoriesPage: React.FC = () => {
           ? '12mm • YELLOW RAINFALL'
           : level === 'normal'
             ? '28° • ALL-CLEAR NORMAL'
-            : 'BRGY. RIVERSIDE INFO';
+            : `${barangay.shortLabel.toUpperCase()} INFO`;
 
   const desktopHeaderTabs = (
     <div className="liquid-glass-header-pill flex h-[44px] w-[348px] items-center rounded-full p-1">
@@ -278,7 +283,7 @@ export const BarangayAdvisoriesPage: React.FC = () => {
   return (
     <ResponderShell
       title={isFil ? 'Mga Abiso at Kalagayan ng Daan' : 'Advisories & Road Status'}
-      mobileSubline={isFil ? 'Mga Abiso at Daan' : 'Brgy. Riverside • Advisories'}
+      mobileSubline={isFil ? 'Mga Abiso at Daan' : `${barangay.shortLabel} • Advisories`}
       headerCenter={desktopHeaderTabs}
     >
       {/* Strict RBAC Safeguard Banner if accessed as Tanod */}
@@ -470,7 +475,7 @@ export const BarangayAdvisoriesPage: React.FC = () => {
                 scope="barangay"
                 level={level}
                 areaTag={
-                  selectedPuroks.length >= 6
+                  selectedPuroks.length >= ALL_PUROK_COUNT
                     ? 'All Puroks'
                     : selectedPuroks.join('-')
                 }
@@ -555,7 +560,7 @@ export const BarangayAdvisoriesPage: React.FC = () => {
               Safe-Route Passability Control
             </h1>
             <p className="mt-1 text-[11.5px] text-[var(--color-text-muted)]">
-              Updates /map polylines &amp; List View immediately.
+              Changes show on the residents' Safe Map right away.
             </p>
 
             <div className="mt-4 space-y-4">
@@ -580,9 +585,7 @@ export const BarangayAdvisoriesPage: React.FC = () => {
                   >
                     <div className="flex items-baseline justify-between gap-2">
                       <h2 className="font-display text-[14px] font-semibold text-[var(--color-text-primary)]">
-                        {route.id === 'route-alley-3'
-                          ? 'San Isidro Riverbank Alley 3'
-                          : route.name}
+                        {route.name}
                       </h2>
                       <span className={`text-[11.5px] font-semibold ${statusColor}`}>
                         {statusWord}
@@ -674,7 +677,7 @@ export const BarangayAdvisoriesPage: React.FC = () => {
                     Quick-Publish Official Advisory
                   </h2>
                   <p className="mt-1 text-[12.5px] text-[var(--color-text-muted)]">
-                    Broadcasts uniform purok instructions in under 30 seconds • Auto-stamps BDRRMC &amp; PHT
+                    Send the same instructions to selected puroks in under 30 seconds • Date, time and BDRRMC name added automatically
                   </p>
                 </div>
 
@@ -726,7 +729,7 @@ export const BarangayAdvisoriesPage: React.FC = () => {
 
                 <div>
                   <label className="text-[12px] font-semibold text-[var(--color-text-muted)]">
-                    3. Target Puroks (Brgy. Riverside)
+                    3. Target Puroks ({barangay.shortLabel})
                   </label>
                   <div className="mt-2.5 grid grid-cols-6 gap-2">
                     {PUROKS.map((p) => {
@@ -743,7 +746,7 @@ export const BarangayAdvisoriesPage: React.FC = () => {
                               : 'border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)]'
                           }`}
                         >
-                          Purok {p.replace('P', '')}
+                          {purokShortName(barangay, p)}
                         </button>
                       );
                     })}
@@ -781,7 +784,7 @@ export const BarangayAdvisoriesPage: React.FC = () => {
                   <span>Publish Official Purok Advisory</span>
                 </button>
                 <p className="mt-3 text-center text-[12px] text-[var(--color-text-muted)]">
-                  Updates Public Home (/) &amp; Offline PWA Cache immediately • Logs to RA 10173 Audit
+                  Shows on the residents' home page right away, even offline • Recorded in the activity history
                 </p>
               </div>
             </form>
@@ -790,7 +793,7 @@ export const BarangayAdvisoriesPage: React.FC = () => {
             <div className="flex flex-col gap-6">
               <section className="liquid-glass-card rounded-[32px] p-7">
                 <h2 className="font-display text-[17px] font-semibold text-[var(--color-text-primary)]">
-                  Live Public Banner Preview (/)
+                  What Residents See on the Home Page
                 </h2>
 
                 <div
@@ -806,10 +809,10 @@ export const BarangayAdvisoriesPage: React.FC = () => {
                       {previewBannerTitle}
                     </div>
                     <div className="mt-1 text-[12px] font-medium text-[#fef3c7]">
-                      Brgy. Riverside BDRRMC •{' '}
-                      {selectedPuroks.length >= 6
+                      {barangay.bdrrmcName} •{' '}
+                      {selectedPuroks.length >= ALL_PUROK_COUNT
                         ? 'All Puroks'
-                        : `Purok ${selectedPuroks.map((p) => p.replace('P', '')).join(' & ')}`}
+                        : selectedPuroks.map((p) => purokShortName(barangay, p)).join(' & ')}
                     </div>
                     <p className="mt-3 line-clamp-3 text-[13px] leading-relaxed text-white/95">
                       {messageEn}
@@ -825,7 +828,7 @@ export const BarangayAdvisoriesPage: React.FC = () => {
                     scope="barangay"
                     level={level}
                     areaTag={
-                      selectedPuroks.length >= 6
+                      selectedPuroks.length >= ALL_PUROK_COUNT
                         ? 'All Puroks'
                         : selectedPuroks.join('-')
                     }
@@ -925,7 +928,7 @@ export const BarangayAdvisoriesPage: React.FC = () => {
                 Official Safe-Route Passability Controls
               </h2>
               <p className="mt-1 text-[12.5px] text-[var(--color-text-muted)]">
-                Toggling any route immediately updates GeoJSON polylines on public /map &amp; List View.
+                Changing a route's status updates the residents' Safe Map and list right away.
               </p>
 
               <div className="mt-6 space-y-5">
@@ -1025,21 +1028,21 @@ export const BarangayAdvisoriesPage: React.FC = () => {
             <section className="liquid-glass-card flex flex-col justify-between rounded-[32px] p-7">
               <div>
                 <h2 className="font-display text-[18px] font-semibold text-[var(--color-text-primary)]">
-                  Live /map Polyline Sync Preview
+                  Safe Map as Residents See It
                 </h2>
                 <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
-                  Reflects current Barangay Riverside road status.
+                  Reflects current {barangay.officialName} road status.
                 </p>
 
                 <div className="mt-4 h-[430px] overflow-hidden rounded-[22px] border border-[var(--color-border-subtle)]">
                   <Suspense
                     fallback={
                       <div className="flex h-full items-center justify-center bg-[var(--color-surface-subtle)] text-[12px] text-[var(--color-text-muted)]">
-                        Loading Live Polyline Sync Preview…
+                        Loading map…
                       </div>
                     }
                   >
-                    <RiversideSafeMap
+                    <BarangaySafeMap
                       shelters={shelters}
                       routes={safeRoutes}
                       theme={theme}

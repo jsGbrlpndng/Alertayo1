@@ -15,6 +15,8 @@ import { ResponderShell } from '../../components/layout/ResponderShell';
 import { LiveBannerCarousel } from '../../components/advisory/LiveBannerCarousel';
 import { CITY_BARANGAYS } from '../../data/seedData';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
+import { useLiveBarangaySummaries } from '../../hooks/useActiveBarangay';
+import { getIncidentSpotlight } from '../../utils/incidentSpotlight';
 import type { AugmentationRequest } from '../../types/domain';
 import {
   buildAnonymizedSitRepCsv,
@@ -71,15 +73,12 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
     lang,
     advisory,
     advisoryFeed,
-    shelters,
-    safeRoutes,
-    incidents,
-    reliefStock,
     augmentationRequests,
     advanceAugmentationStatus,
     recordSitRepExport,
   } = useAlertayoStore();
   const isFil = lang === 'fil';
+  const liveBarangays = useLiveBarangaySummaries();
 
   const activeTab: 'situation' | 'requests' = defaultTab;
 
@@ -98,24 +97,27 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
     navigate(next === 'requests' ? '/cdrrmo/requests' : '/cdrrmo/dashboard');
   };
 
-  /* Live Aggregated City KPIs (Brgy. Riverside Live + San Pedro City Barangays) */
-  const riversideOcc = shelters.reduce((sum, s) => sum + s.occupancy, 0);
-  const riversideCap = shelters.reduce((sum, s) => sum + s.capacity, 0);
-  const riversidePct = Math.round((riversideOcc / Math.max(1, riversideCap)) * 100);
+  /* Live Aggregated City KPIs (all live barangays + San Pedro City rollups) */
+  const sumOf = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((acc, x) => acc + f(x), 0);
+  const liveOcc = sumOf(liveBarangays, (b) => b.evacuees);
+  const liveCap = sumOf(liveBarangays, (b) => b.capacity);
 
   const cityOtherOcc = CITY_BARANGAYS.reduce((sum, b) => sum + b.evacuees, 0);
   const cityOtherActiveCap = CITY_BARANGAYS.filter((b) => b.evacuees > 0).reduce(
     (sum, b) => sum + b.capacity,
     0,
   );
-  const totalCityEvacuees = riversideOcc + cityOtherOcc;
-  const totalCityCap = riversideCap + cityOtherActiveCap;
+  const totalCityEvacuees = liveOcc + cityOtherOcc;
+  const totalCityCap = liveCap + cityOtherActiveCap;
   const cityEvacPct = Math.round((totalCityEvacuees / Math.max(1, totalCityCap)) * 100);
 
-  const riversideCriticalIncidents = incidents.filter(
-    (i) => !i.mergedIntoCode && i.urgency === 'high' && i.status !== 'resolved',
-  );
-  const escalatedCriticalCount = riversideCriticalIncidents.length + 1; // +1 Landayan boat dispatch
+  const liveCriticalCount = sumOf(liveBarangays, (b) => b.criticalIncidents);
+  const escalatedCriticalCount = liveCriticalCount + 1; // +1 Landayan boat dispatch
+  /* Most urgent unverified report per live barangay (primary barangay first). */
+  const escalatedLive = liveBarangays.flatMap((b) => {
+    const c = getIncidentSpotlight(b.ops.incidents).critical;
+    return c ? [{ barangay: b.profile, incident: c }] : [];
+  });
 
   const openAugRequests = augmentationRequests.filter((r) => r.status !== 'Delivered');
   const filteredAugRequests =
@@ -129,18 +131,18 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
     'In Transit': augmentationRequests.filter((r) => r.status === 'In Transit').length,
     Delivered: augmentationRequests.filter((r) => r.status === 'Delivered').length,
   };
-  const waterCriticalCount = reliefStock.some(
-    (item) => item.id === 'rs-water' && item.status === 'critical',
-  )
-    ? 1
-    : 0;
+  const waterCriticalCount = liveBarangays.filter((b) => b.waterCritical).length;
 
-  const riversideImpassableCount = safeRoutes.filter((r) => r.status === 'impassable').length;
-  const cityClosedRoads = riversideImpassableCount + 2; // +2 city lakeshore flooded roads
-  const cityPassableRoads = 14 + safeRoutes.filter((r) => r.status === 'passable').length - 1;
+  const liveImpassableCount = sumOf(liveBarangays, (b) => b.impassableRoutes);
+  const cityClosedRoads = liveImpassableCount + 2; // +2 city lakeshore flooded roads
+  const cityPassableRoads =
+    14 + sumOf(liveBarangays, (b) => b.ops.safeRoutes.filter((r) => r.status === 'passable').length) - 1;
 
-  const riversideOpenShelters = shelters.filter((s) => s.status !== 'full').length;
-  const totalOpenShelters = riversideOpenShelters + 4; // 4 open across Landayan/Cuyab/San Antonio
+  const liveOpenShelters = sumOf(liveBarangays, (b) => b.openShelters);
+  const totalOpenShelters = liveOpenShelters + 3; // + open centers in Landayan / San Antonio / Nueva
+  const totalShelterCount =
+    sumOf(liveBarangays, (b) => b.ops.shelters.length) +
+    sumOf(CITY_BARANGAYS, (b) => b.shelterBreakdown?.length ?? 0);
 
   const primaryReq = filteredAugRequests[0];
   const secondaryReqs = filteredAugRequests.slice(1);
@@ -148,9 +150,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
   const handleDownloadCsv = () => {
     const csv = buildAnonymizedSitRepCsv({
       advisory,
-      shelters,
-      safeRoutes,
-      incidents,
+      liveBarangays,
       augmentationRequests,
       cityBarangays: CITY_BARANGAYS,
     });
@@ -215,7 +215,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
             CITY SITUATION REPORT #04 — SAN PEDRO CDRRMO
           </h1>
           <p className="mt-1 text-xs text-slate-600">
-            Generated via ALERTAYO Operations Hub • {advisory.issuedDate} • {advisory.issuedTime} PHT • RA 10173 Anonymized (0 PII Fields)
+            Generated via ALERTAYO Operations Hub • {advisory.issuedDate} • {advisory.issuedTime} PHT • Personal details removed (RA 10173)
           </p>
         </div>
 
@@ -235,14 +235,14 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
             <div className="mt-1 font-bold">{escalatedCriticalCount} Incidents</div>
           </div>
           <div className="rounded border border-slate-300 p-3">
-            <div className="text-xs text-slate-500">PII Isolation</div>
-            <div className="mt-1 font-bold">Verified (0 PII)</div>
+            <div className="text-xs text-slate-500">Personal Details</div>
+            <div className="mt-1 font-bold">None Included</div>
           </div>
         </section>
 
         <section className="mt-6">
           <h2 className="text-sm font-bold uppercase tracking-wide">
-            Barangay Status Rollup (Live Pilot + City)
+            Barangay Status Rollup (Live + City)
           </h2>
           <table className="mt-2 w-full border-collapse text-left text-xs">
             <thead>
@@ -254,17 +254,19 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
               </tr>
             </thead>
             <tbody>
-              <tr className="border-b border-slate-200">
-                <td className="py-1.5 font-semibold">Brgy. Riverside (Live)</td>
-                <td className="py-1.5">{getAlertLabel(advisory.level)}</td>
-                <td className="py-1.5">
-                  {riversideOcc} / {riversideCap} ({riversidePct}%)
-                </td>
-                <td className="py-1.5">
-                  {riversideCriticalIncidents.length} Crit •{' '}
-                  {waterCriticalCount ? '1 Water Req' : 'Water Replenished'}
-                </td>
-              </tr>
+              {liveBarangays.map((lb) => (
+                <tr key={lb.profile.id} className="border-b border-slate-200">
+                  <td className="py-1.5 font-semibold">{lb.profile.shortLabel} (Live)</td>
+                  <td className="py-1.5">{getAlertLabel(lb.ops.advisory.level)}</td>
+                  <td className="py-1.5">
+                    {lb.evacuees} / {lb.capacity} ({lb.occupancyPct}%)
+                  </td>
+                  <td className="py-1.5">
+                    {lb.criticalIncidents} Crit •{' '}
+                    {lb.waterCritical ? '1 Water Req' : 'Water Replenished'}
+                  </td>
+                </tr>
+              ))}
               {CITY_BARANGAYS.map((b) => (
                 <tr key={b.id} className="border-b border-slate-200">
                   <td className="py-1.5">{b.name}</td>
@@ -282,7 +284,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
 
         <section className="mt-6">
           <h2 className="text-sm font-bold uppercase tracking-wide">
-            Augmentation Queue Status (WF-5)
+            Augmentation Request Status
           </h2>
           <ul className="mt-2 space-y-1 text-xs">
             {augmentationRequests.map((req) => (
@@ -452,36 +454,37 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                   </div>
 
                   <div className="mt-3.5 space-y-2">
-                    {/* Row 1: Brgy. Riverside (Live Pilot) */}
-                    <div className="overflow-hidden rounded-[14px] border border-[#b45309] bg-[var(--color-surface-subtle)]">
+                    {/* Live barangays (primary first) — interactive telemetry drill-down */}
+                    {liveBarangays.map((lb) => (
+                    <div key={lb.profile.id} className="overflow-hidden rounded-[14px] border border-[#b45309] bg-[var(--color-surface-subtle)]">
                       <button
                         type="button"
-                        onClick={() => toggleBarangayExpand('brgy-riverside')}
+                        onClick={() => toggleBarangayExpand(lb.profile.id)}
                         className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 font-display text-[12.5px] font-semibold text-[var(--color-text-primary)]">
-                            <span>Brgy. Riverside (Live)</span>
+                            <span>{lb.profile.shortLabel} (Live)</span>
                             <ChevronDown
                               className={`h-3.5 w-3.5 text-[var(--color-text-muted)] transition-transform duration-200 ${
-                                expandedBarangayId === 'brgy-riverside' ? 'rotate-180' : ''
+                                expandedBarangayId === lb.profile.id ? 'rotate-180' : ''
                               }`}
                             />
                           </div>
                           <div className="text-[10.5px] text-[var(--color-text-muted)] tabular-nums">
-                            {riversideOcc} / {riversideCap} •{' '}
-                            {riversideCriticalIncidents.length} High
+                            {lb.evacuees} / {lb.capacity} •{' '}
+                            {lb.criticalIncidents} High
                           </div>
                         </div>
                         <span
-                          className={`shrink-0 text-[11px] font-bold ${getAlertColor(advisory.level)}`}
+                          className={`shrink-0 text-[11px] font-bold ${getAlertColor(lb.ops.advisory.level)}`}
                         >
-                          {getAlertLabel(advisory.level)}
+                          {getAlertLabel(lb.ops.advisory.level)}
                         </span>
                       </button>
 
                       <AnimatePresence initial={false}>
-                        {expandedBarangayId === 'brgy-riverside' && (
+                        {expandedBarangayId === lb.profile.id && (
                           <m.div
                             initial={{ height: 0, opacity: 0 }}
                             animate={{ height: 'auto', opacity: 1 }}
@@ -490,7 +493,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                             className="border-t border-[var(--color-border-subtle)] px-3.5 py-2.5"
                           >
                             <div className="space-y-1.5">
-                              {shelters.map((sh) => {
+                              {lb.ops.shelters.map((sh) => {
                                 const pct = Math.round(
                                   (sh.occupancy / Math.max(1, sh.capacity)) * 100,
                                 );
@@ -513,6 +516,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                         )}
                       </AnimatePresence>
                     </div>
+                    ))}
 
                     {CITY_BARANGAYS.map((brgy) => {
                       const isExpanded = expandedBarangayId === brgy.id;
@@ -591,7 +595,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                   advisory={advisory}
                   advisoryFeed={advisoryFeed}
                   lang={lang}
-                  heading={isFil ? 'Live na Opisyal na Babala' : 'Live Public Banner Preview'}
+                  heading={isFil ? 'Mga Babalang Nakikita ng Residente' : 'Advisories Residents See Now'}
                   compact
                   actionLabel={isFil ? 'Buksan ang City Advisories' : 'Open Broadcast Center'}
                   onAction={() => navigate('/cdrrmo/advisories')}
@@ -605,20 +609,25 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                   </h2>
 
                   <div className="mt-3.5 space-y-3">
-                    <div className="flex items-start gap-3 rounded-[16px] border border-[#b91c1c] bg-[var(--color-surface-subtle)] p-3.5">
+                    {escalatedLive.map(({ barangay: eb, incident: ei }) => (
+                    <div
+                      key={ei.trackingCode}
+                      className="flex items-start gap-3 rounded-[16px] border border-[#b91c1c] bg-[var(--color-surface-subtle)] p-3.5"
+                    >
                       <span className="relative mt-1.5 flex h-2.5 w-2.5 shrink-0">
                         <span className="animate-pulse-ring absolute inline-flex h-full w-full rounded-full bg-[#dc2626]" />
                         <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#dc2626]" />
                       </span>
                       <div className="min-w-0">
                         <div className="truncate font-display text-[12.5px] font-semibold text-[var(--color-text-primary)]">
-                          ALR-2026-0101 • Brgy. Riverside
+                          {ei.trackingCode} • {eb.shortLabel}
                         </div>
                         <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
-                          Trapped Senior + Infant • 18m SLA
+                          {ei.categoryLabel} • waiting {ei.ageMinutes ?? 0} min
                         </div>
                       </div>
                     </div>
+                    ))}
 
                     <div className="flex items-start gap-3 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-3.5">
                       <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-[#d97706]" />
@@ -682,14 +691,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                       {primaryReq.summary}
                     </p>
                     <p className="mt-1.5 text-[12px] leading-snug text-[var(--color-text-muted)]">
-                      Covered Court ({shelters[0]?.occupancy}/{shelters[0]?.capacity}) water at{' '}
-                      {waterCriticalCount ? 'Critical' : 'Adequate'}; Elem. Annex at{' '}
-                      {Math.round(
-                        ((shelters[1]?.occupancy ?? 264) /
-                          Math.max(1, shelters[1]?.capacity ?? 300)) *
-                          100,
-                      )}
-                      % Nearly Full.
+                      {primaryReq.barangayName} • {primaryReq.note}
                     </p>
 
                     {/* 3-Step Animated Pipeline Buttons */}
@@ -787,7 +789,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                   advisory={advisory}
                   advisoryFeed={advisoryFeed}
                   lang={lang}
-                  heading={isFil ? 'Live na Opisyal na Babala' : 'Live Public Banner Preview'}
+                  heading={isFil ? 'Mga Babalang Nakikita ng Residente' : 'Advisories Residents See Now'}
                   compact
                   actionLabel={isFil ? 'Buksan ang City Advisories' : 'Open Broadcast Center'}
                   onAction={() => navigate('/cdrrmo/advisories')}
@@ -800,7 +802,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                     Standardized Situation Report
                   </h2>
                   <p className="mt-1.5 text-[12px] leading-snug text-[var(--color-text-muted)]">
-                    Exports anonymized incident &amp; shelter totals (RA 10173 compliant).
+                    Downloads incident and shelter totals with personal details removed (RA 10173).
                   </p>
                   <div className="mt-4 grid grid-cols-2 gap-3">
                     <button
@@ -809,7 +811,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                       className="btn-tactile flex h-[44px] items-center justify-center gap-1.5 rounded-full bg-[var(--color-success-soft)] text-[13px] font-semibold text-[var(--color-success)]"
                     >
                       <Download className="h-3.5 w-3.5" />
-                      <span>Export CSV</span>
+                      <span>Download Spreadsheet</span>
                     </button>
                     <button
                       type="button"
@@ -937,7 +939,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                         className="btn-tactile flex h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[var(--color-success-soft)] px-4 text-[11.5px] font-semibold text-[var(--color-success)]"
                       >
                         <Download className="h-3.5 w-3.5" />
-                        <span>Export SitRep (CSV)</span>
+                        <span>Download SitRep</span>
                       </button>
                     </div>
 
@@ -951,42 +953,43 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
 
                     {/* Barangay Rows — ALL 5 Clickable & Expandable (UI-05) */}
                     <div className="mt-3.5 space-y-3.5">
-                      {/* Row 1: Brgy. Riverside (Live Pilot — interactive telemetry drill-down) */}
-                      <div className="overflow-hidden rounded-[18px] border border-[#b45309] bg-[var(--color-surface-subtle)] transition-colors">
+                      {/* Live barangays (primary first) — interactive telemetry drill-down */}
+                      {liveBarangays.map((lb) => (
+                      <div key={lb.profile.id} className="overflow-hidden rounded-[18px] border border-[#b45309] bg-[var(--color-surface-subtle)] transition-colors">
                         <button
                           type="button"
-                          onClick={() => toggleBarangayExpand('brgy-riverside')}
+                          onClick={() => toggleBarangayExpand(lb.profile.id)}
                           className="grid w-full grid-cols-[1.55fr_0.85fr_1fr_1.1fr] items-center px-5 py-4 text-left hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
                         >
                           <div>
                             <div className="flex items-center gap-1.5 font-display text-[14px] font-semibold text-[var(--color-text-primary)]">
-                              <span>Brgy. Riverside (Live)</span>
+                              <span>{lb.profile.shortLabel} (Live)</span>
                               <ChevronDown
                                 className={`h-3.5 w-3.5 text-[var(--color-text-muted)] transition-transform duration-200 ${
-                                  expandedBarangayId === 'brgy-riverside' ? 'rotate-180' : ''
+                                  expandedBarangayId === lb.profile.id ? 'rotate-180' : ''
                                 }`}
                               />
                             </div>
                             <div className="mt-0.5 text-[11.5px] text-[var(--color-text-muted)]">
-                              San Isidro River Corridor
+                              {lb.profile.corridor}
                             </div>
                           </div>
                           <div
-                            className={`text-[13px] font-bold ${getAlertColor(advisory.level)}`}
+                            className={`text-[13px] font-bold ${getAlertColor(lb.ops.advisory.level)}`}
                           >
-                            {getAlertLabel(advisory.level)}
+                            {getAlertLabel(lb.ops.advisory.level)}
                           </div>
                           <div className="text-[12.5px] font-medium text-[var(--color-text-primary)] tabular-nums">
-                            {riversideOcc} / {riversideCap} ({riversidePct}%)
+                            {lb.evacuees} / {lb.capacity} ({lb.occupancyPct}%)
                           </div>
                           <div className="text-[11.5px] font-semibold text-[var(--color-danger-ink)]">
-                            {riversideCriticalIncidents.length} High •{' '}
-                            {waterCriticalCount ? '1 Water Req' : 'Water OK'}
+                            {lb.criticalIncidents} High •{' '}
+                            {lb.waterCritical ? '1 Water Req' : 'Water OK'}
                           </div>
                         </button>
 
                         <AnimatePresence initial={false}>
-                          {expandedBarangayId === 'brgy-riverside' && (
+                          {expandedBarangayId === lb.profile.id && (
                             <m.div
                               initial={{ height: 0, opacity: 0 }}
                               animate={{ height: 'auto', opacity: 1 }}
@@ -995,7 +998,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                               className="border-t border-[var(--color-border-subtle)] px-5 py-3.5"
                             >
                               <div className="grid grid-cols-3 gap-3">
-                                {shelters.map((sh) => {
+                                {lb.ops.shelters.map((sh) => {
                                   const pct = Math.round(
                                     (sh.occupancy / Math.max(1, sh.capacity)) * 100,
                                   );
@@ -1030,6 +1033,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                           )}
                         </AnimatePresence>
                       </div>
+                      ))}
 
                       {CITY_BARANGAYS.map((brgy) => {
                         const pct = Math.round(
@@ -1130,20 +1134,25 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                       </h2>
 
                       <div className="mt-4 space-y-3.5">
-                        <div className="flex items-start gap-3 rounded-[18px] border border-[#b91c1c] bg-[var(--color-surface-subtle)] p-4">
+                        {escalatedLive.map(({ barangay: eb, incident: ei }) => (
+                        <div
+                          key={ei.trackingCode}
+                          className="flex items-start gap-3 rounded-[18px] border border-[#b91c1c] bg-[var(--color-surface-subtle)] p-4"
+                        >
                           <span className="relative mt-1.5 flex h-2.5 w-2.5 shrink-0">
                             <span className="animate-pulse-ring absolute inline-flex h-full w-full rounded-full bg-[#dc2626]" />
                             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#dc2626]" />
                           </span>
                           <div className="min-w-0">
                             <div className="truncate font-display text-[13.5px] font-semibold text-[var(--color-text-primary)]">
-                              ALR-2026-0101 • Brgy. Riverside
+                              {ei.trackingCode} • {eb.shortLabel}
                             </div>
                             <div className="mt-1 text-[12px] text-[var(--color-text-muted)]">
-                              Trapped Senior + Infant • Unverified 18m
+                              {ei.categoryLabel} • Unverified {ei.ageMinutes ?? 0}m
                             </div>
                           </div>
                         </div>
+                        ))}
 
                         <div className="flex items-start gap-3 rounded-[18px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4">
                           <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-[#d97706]" />
@@ -1172,7 +1181,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                       advisory={advisory}
                       advisoryFeed={advisoryFeed}
                       lang={lang}
-                      heading={isFil ? 'Live na Opisyal na Babala' : 'Live Public Banner Preview'}
+                      heading={isFil ? 'Mga Babalang Nakikita ng Residente' : 'Advisories Residents See Now'}
                       actionLabel={isFil ? 'Buksan ang City Advisories' : 'Open Broadcast Center'}
                       onAction={() => navigate('/cdrrmo/advisories')}
                     />
@@ -1188,7 +1197,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                     Barangay Augmentation Request Queue
                   </h2>
                   <p className="mt-1 text-[12.5px] text-[var(--color-text-muted)]">
-                    Approve &amp; dispatch city relief or rescue units back to Barangay Shelters (WF-5).
+                    Approve and send city relief or rescue units to barangay shelters.
                   </p>
 
                   {/* Status Filter Tabs (CDRRMO-04) */}
@@ -1358,7 +1367,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                       Standardized SitRep Export
                     </h2>
                     <p className="mt-1 text-[12.5px] text-[var(--color-text-muted)]">
-                      One-click LGU filing export • RA 10173 anonymized.
+                      One-click LGU filing copy • Personal details removed (RA 10173).
                     </p>
 
                     <div className="mt-6 rounded-[22px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-6">
@@ -1395,7 +1404,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                             Active Shelters Open
                           </dt>
                           <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">
-                            {totalOpenShelters} / 8 Centers
+                            {totalOpenShelters} / {totalShelterCount} Centers
                           </dd>
                         </div>
 
@@ -1430,11 +1439,11 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
 
                         <div className="flex items-center justify-between gap-2">
                           <dt className="font-medium text-[var(--color-text-muted)]">
-                            PII Isolation Check
+                            Personal Details Check
                           </dt>
                           <dd className="flex items-center gap-1 font-semibold text-[var(--color-success)]">
                             <ShieldCheck className="h-3.5 w-3.5" />
-                            <span>Verified (0 PII Fields)</span>
+                            <span>Verified (none included)</span>
                           </dd>
                         </div>
                       </dl>
@@ -1448,7 +1457,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                       className="btn-tactile flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#15803d] text-[14px] font-semibold text-white hover:bg-[#166534]"
                     >
                       <Download className="h-4 w-4" />
-                      <span>Download SitRep (.CSV)</span>
+                      <span>Download SitRep (Spreadsheet)</span>
                     </button>
 
                     <button
@@ -1461,7 +1470,7 @@ export const CdrrmoDashboardPage: React.FC<CdrrmoDashboardPageProps> = ({
                     </button>
 
                     <p className="pt-1 text-center text-[11.5px] text-[var(--color-text-muted)]">
-                      Includes anonymized summary counts only
+                      Includes summary totals only — no personal details
                     </p>
                   </div>
                 </section>

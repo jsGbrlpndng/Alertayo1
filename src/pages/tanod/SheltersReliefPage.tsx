@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { ResponderShell } from '../../components/layout/ResponderShell';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 
 export const SheltersReliefPage: React.FC = () => {
@@ -26,6 +27,7 @@ export const SheltersReliefPage: React.FC = () => {
     logReliefDistribution,
     sendCdrrmoAugmentation,
   } = useAlertayoStore();
+  const barangay = useActiveBarangay();
   const isFil = lang === 'fil';
 
   const reliefLabelFil: Record<string, string> = {
@@ -63,10 +65,10 @@ export const SheltersReliefPage: React.FC = () => {
     0,
   );
 
-  const riversideRequests = augmentationRequests.filter(
-    (r) => r.barangayName === 'Brgy. Riverside',
+  const barangayRequests = augmentationRequests.filter(
+    (r) => r.barangayName === barangay.shortLabel,
   );
-  const latestReq = riversideRequests[0];
+  const latestReq = barangayRequests[0];
 
   const getStatusMeta = (status: 'open' | 'nearly_full' | 'full') => {
     if (status === 'full') {
@@ -699,7 +701,7 @@ export const SheltersReliefPage: React.FC = () => {
               </button>
 
               <p className="mt-3 text-[12px] font-medium text-[var(--color-warning-ink)] tabular-nums">
-                Active Requests: {riversideRequests.length} ({latestReq?.createdAtLabel})
+                Active Requests: {barangayRequests.length} ({latestReq?.createdAtLabel})
               </p>
             </div>
 
@@ -713,7 +715,7 @@ export const SheltersReliefPage: React.FC = () => {
                 </div>
                 <div className="mt-1 text-[11.5px] text-[var(--color-text-muted)]">
                   {latestReq.status === 'Pending'
-                    ? 'Queued for San Pedro CDRRMO'
+                    ? 'Waiting for San Pedro CDRRMO'
                     : 'Approved by San Pedro CDRRMO'}
                 </div>
                 <div className="mt-1 text-[11.5px] font-semibold text-[var(--color-success)]">

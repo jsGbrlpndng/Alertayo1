@@ -2,13 +2,16 @@ import React from 'react';
 import { m } from 'motion/react';
 import { Check, Phone, Radio } from 'lucide-react';
 import { ResidentShell } from '../../components/layout/ResidentShell';
-import { EMERGENCY_HOTLINES } from '../../data/seedData';
+import { getEmergencyHotlines } from '../../data/barangays';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
 import { getCopy } from '../../data/i18n';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 
 export const PreparednessPage: React.FC = () => {
   const { lang, goBag, toggleGoBagItem } = useAlertayoStore();
-  const t = getCopy(lang);
+  const barangay = useActiveBarangay();
+  const t = getCopy(lang, barangay);
+  const EMERGENCY_HOTLINES = getEmergencyHotlines(barangay);
 
   const checkedCount = goBag.filter((i) => i.checked).length;
   const pct = Math.round((checkedCount / goBag.length) * 100);

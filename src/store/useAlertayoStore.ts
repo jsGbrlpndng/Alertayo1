@@ -5,23 +5,22 @@ import {
   DEFAULT_CDRRMO_USER,
   DEFAULT_SYSADMIN_USER,
   DEFAULT_TANOD_USER,
-  INITIAL_ADVISORY,
-  INITIAL_ADVISORY_FEED,
   INITIAL_AUDIT_LOGS,
   INITIAL_AUGMENTATION_REQUESTS,
   INITIAL_GO_BAG,
-  INITIAL_INCIDENTS,
   INITIAL_MANAGED_ACCOUNTS,
-  INITIAL_OFFLINE_QUEUE,
-  INITIAL_RELIEF_DISTRIBUTIONS,
-  INITIAL_RELIEF_STOCK,
-  INITIAL_RELIEF_STOCK_BY_SHELTER,
-  INITIAL_ROAD_AUDIT_LOGS,
-  INITIAL_SAFE_ROUTES,
-  INITIAL_SHELTERS,
 } from '../data/seedData';
+import {
+  BARANGAY_PROFILES,
+  DEFAULT_BARANGAY_ID,
+  buildBarangayStaffUser,
+  createSeedOpsState,
+  getBarangayProfile,
+  isSupportedBarangay,
+} from '../data/barangays';
 import type {
   Advisory,
+  BarangayOpsState,
   AdvisoryFeedItem,
   AlertLevel,
   AuditLogEntry,
@@ -55,22 +54,81 @@ const DB_VERSION = 1;
 const QUEUE_STORE = 'offline_reports';
 const GOBAG_KEY = 'alertayo_gobag_v1';
 const PREFS_KEY = 'alertayo_prefs_v1';
-const STAFF_KEY = 'alertayo_staff_v1';
-const OPS_STATE_KEY = 'alertayo_ops_state_v2';
+const STAFF_KEY = 'alertayo_staff_v2';
+const OPS_STATE_KEY = 'alertayo_ops_state_v5';
+const ACTIVE_BRGY_KEY = 'alertayo_active_barangay_v1';
+
+/** Initial demo offline queue (device-level, belongs to the default barangay). */
+const INITIAL_OFFLINE_QUEUE: OfflineQueuedReport[] =
+  getBarangayProfile(DEFAULT_BARANGAY_ID).offlineQueueSeed;
 
 interface PersistedOpsState {
-  advisory: Advisory;
-  advisoryFeed: AdvisoryFeedItem[];
-  roadAuditLogs: RoadAuditEntry[];
-  shelters: Shelter[];
-  safeRoutes: SafeRoute[];
-  incidents: IncidentRecord[];
-  reliefStock: ReliefStockItem[];
-  reliefStockByShelter: Record<string, ReliefStockItem[]>;
-  reliefDistributions: ReliefDistributionEntry[];
+  /** Per-barangay operational state, keyed by barangay id. */
+  byBarangay: Record<string, BarangayOpsState>;
   augmentationRequests: AugmentationRequest[];
   managedAccounts: ManagedLguAccount[];
   auditLogs: AuditLogEntry[];
+}
+
+const OPS_SLICE_KEYS = [
+  'advisory',
+  'advisoryFeed',
+  'roadAuditLogs',
+  'shelters',
+  'safeRoutes',
+  'incidents',
+  'reliefStock',
+  'reliefStockByShelter',
+  'reliefDistributions',
+] as const satisfies readonly (keyof BarangayOpsState)[];
+
+/** Extract the active barangay's operational slice from the flat store. */
+export function pickOpsSlice(s: BarangayOpsState): BarangayOpsState {
+  const out = {} as Record<string, unknown>;
+  for (const k of OPS_SLICE_KEYS) out[k] = s[k];
+  return out as unknown as BarangayOpsState;
+}
+
+/** All barangay slices with the live (active) one merged in. */
+export function getAllOpsSlices(s: {
+  activeBarangayId: string;
+  opsByBarangay: Record<string, BarangayOpsState>;
+} & BarangayOpsState): Record<string, BarangayOpsState> {
+  const all: Record<string, BarangayOpsState> = {};
+  for (const p of BARANGAY_PROFILES) {
+    all[p.id] = s.opsByBarangay[p.id] ?? createSeedOpsState(p.id);
+  }
+  all[s.activeBarangayId] = pickOpsSlice(s);
+  return all;
+}
+
+function maxTrackingSeq(slices: Record<string, BarangayOpsState>): number {
+  let max = 106;
+  for (const slice of Object.values(slices)) {
+    for (const inc of slice.incidents) {
+      const m = inc.trackingCode.match(/ALR-2026-(\d+)/);
+      if (m) max = Math.max(max, Number(m[1]));
+    }
+  }
+  return max;
+}
+
+function loadActiveBarangayId(): string {
+  try {
+    const raw = localStorage.getItem(ACTIVE_BRGY_KEY);
+    if (isSupportedBarangay(raw)) return raw;
+  } catch {
+    // ignore
+  }
+  return DEFAULT_BARANGAY_ID;
+}
+
+function saveActiveBarangayId(id: string) {
+  try {
+    localStorage.setItem(ACTIVE_BRGY_KEY, id);
+  } catch {
+    // ignore
+  }
 }
 
 function loadOpsState(): Partial<PersistedOpsState> {
@@ -104,6 +162,10 @@ function getDb() {
     });
   }
   return dbPromise;
+}
+
+function scopeName(barangayId: string): string {
+  return isSupportedBarangay(barangayId) ? getBarangayProfile(barangayId).shortLabel : 'San Pedro';
 }
 
 function nowTimeLabel() {
@@ -256,6 +318,10 @@ interface AlertayoState {
   calmMode: boolean;
 
   staffUser: StaffUser | null;
+  /** Barangay currently in focus across all portals. */
+  activeBarangayId: string;
+  /** Stashed operational state of the barangays NOT currently active. */
+  opsByBarangay: Record<string, BarangayOpsState>;
   advisory: Advisory;
   advisoryFeed: AdvisoryFeedItem[];
   roadAuditLogs: RoadAuditEntry[];
@@ -278,6 +344,7 @@ interface AlertayoState {
   hydrated: boolean;
 
   hydrate: () => Promise<void>;
+  setActiveBarangay: (barangayId: string, opts?: { silent?: boolean }) => void;
   setTheme: (theme: ThemeMode) => void;
   toggleTheme: () => void;
   toggleLang: () => void;
@@ -297,7 +364,7 @@ interface AlertayoState {
 
   /* User 2 & 3: Barangay Tanod & Barangay Admin (BDRRMC) Workflows */
   signInTanod: (email?: string) => StaffUser;
-  signInStaffRole: (role: StaffRole, email?: string) => StaffUser;
+  signInStaffRole: (role: StaffRole, email?: string, barangayId?: string) => StaffUser;
   signOutStaff: () => void;
   publishPurokAdvisory: (payload: {
     level: AlertLevel | 'info';
@@ -370,6 +437,21 @@ interface AlertayoState {
 
 const initialPrefs = loadPrefs();
 const initialOps = loadOpsState();
+const initialStaff = loadStaff();
+/* Barangay-scoped staff always open on their own barangay. */
+const initialBarangayId =
+  initialStaff &&
+  (initialStaff.role === 'tanod' || initialStaff.role === 'barangay_admin') &&
+  isSupportedBarangay(initialStaff.barangayId)
+    ? initialStaff.barangayId
+    : loadActiveBarangayId();
+const initialSlices: Record<string, BarangayOpsState> = {};
+for (const p of BARANGAY_PROFILES) {
+  initialSlices[p.id] = initialOps.byBarangay?.[p.id] ?? createSeedOpsState(p.id);
+}
+const initialActiveSlice = initialSlices[initialBarangayId];
+const initialStash = { ...initialSlices };
+delete initialStash[initialBarangayId];
 applyDomPreferences(initialPrefs.theme, initialPrefs.lang, initialPrefs.textScale);
 
 export const useAlertayoStore = create<AlertayoState>((set, get) => ({
@@ -380,25 +462,19 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
   isOffline: typeof navigator !== 'undefined' ? !navigator.onLine : false,
   calmMode: false,
 
-  staffUser: loadStaff(),
-  advisory: initialOps.advisory ?? INITIAL_ADVISORY,
-  advisoryFeed: initialOps.advisoryFeed ?? INITIAL_ADVISORY_FEED,
-  roadAuditLogs: initialOps.roadAuditLogs ?? INITIAL_ROAD_AUDIT_LOGS,
-  shelters: initialOps.shelters ?? INITIAL_SHELTERS,
-  safeRoutes: initialOps.safeRoutes ?? INITIAL_SAFE_ROUTES,
-  incidents: initialOps.incidents ?? INITIAL_INCIDENTS,
+  staffUser: initialStaff,
+  activeBarangayId: initialBarangayId,
+  opsByBarangay: initialStash,
+  ...initialActiveSlice,
   offlineQueue: INITIAL_OFFLINE_QUEUE,
-  reliefStock: initialOps.reliefStock ?? INITIAL_RELIEF_STOCK,
-  reliefStockByShelter: initialOps.reliefStockByShelter ?? INITIAL_RELIEF_STOCK_BY_SHELTER,
-  reliefDistributions: initialOps.reliefDistributions ?? INITIAL_RELIEF_DISTRIBUTIONS,
   augmentationRequests: initialOps.augmentationRequests ?? INITIAL_AUGMENTATION_REQUESTS,
   managedAccounts: initialOps.managedAccounts ?? INITIAL_MANAGED_ACCOUNTS,
   auditLogs: initialOps.auditLogs ?? INITIAL_AUDIT_LOGS,
   goBag: loadGoBag(),
   toasts: [],
 
-  selectedPuroks: ['P1', 'P2'],
-  selectedShelterId: INITIAL_SHELTERS[0].id,
+  selectedPuroks: [...getBarangayProfile(initialBarangayId).defaultPuroks],
+  selectedShelterId: initialActiveSlice.shelters[0]?.id ?? '',
   highlightedRouteId: null,
   hydrated: false,
 
@@ -417,6 +493,33 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       }
     } catch {
       set({ hydrated: true });
+    }
+  },
+
+  setActiveBarangay: (barangayId, opts) => {
+    if (!isSupportedBarangay(barangayId)) return;
+    const s = get();
+    if (barangayId === s.activeBarangayId) return;
+    const stash = { ...s.opsByBarangay, [s.activeBarangayId]: pickOpsSlice(s) };
+    const next = stash[barangayId] ?? createSeedOpsState(barangayId);
+    delete stash[barangayId];
+    const profile = getBarangayProfile(barangayId);
+    saveActiveBarangayId(barangayId);
+    set({
+      activeBarangayId: barangayId,
+      opsByBarangay: stash,
+      ...next,
+      calmMode: next.advisory.level === 'normal',
+      selectedPuroks: [...profile.defaultPuroks],
+      selectedShelterId: next.shelters[0]?.id ?? '',
+      highlightedRouteId: null,
+    });
+    if (!opts?.silent) {
+      get().pushToast({
+        tone: 'info',
+        title: `Now viewing ${profile.shortLabel}`,
+        subtitle: 'Alerts, shelters, routes and reports switched to this barangay.',
+      });
     }
   },
 
@@ -491,7 +594,8 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
      USER 1 — RESIDENT WORKFLOWS
      ========================================================================= */
   submitEmergencyReport: async (payload) => {
-    const { isOffline, incidents, offlineQueue } = get();
+    const { isOffline, offlineQueue, activeBarangayId } = get();
+    const profile = getBarangayProfile(activeBarangayId);
     const now = new Date();
     const timeLabel = nowTimeLabel();
 
@@ -501,6 +605,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       const queued: OfflineQueuedReport = {
         ...payload,
         localCode,
+        barangayId: activeBarangayId,
         createdAt: now.toISOString(),
       };
       try {
@@ -513,15 +618,12 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       get().pushToast({
         tone: 'warning',
         title: `Saved offline as ${localCode}`,
-        subtitle: 'Queued in IndexedDB • Auto-sends when signal returns.',
+        subtitle: 'Saved on this phone • Will be sent automatically once you have signal.',
       });
       return { mode: 'offline', code: localCode };
     }
 
-    const maxSeq = incidents.reduce((max, inc) => {
-      const m = inc.trackingCode.match(/ALR-2026-(\d+)/);
-      return m ? Math.max(max, Number(m[1])) : max;
-    }, 106);
+    const maxSeq = maxTrackingSeq(getAllOpsSlices(get()));
     const trackingCode = `ALR-2026-${String(maxSeq + 1).padStart(4, '0')}`;
 
     const newRecord: IncidentRecord = {
@@ -540,10 +642,8 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       ageMinutes: 1,
       sourceChannel: 'Web Resident',
       status: 'received',
-      officialRemark:
-        'Received by Barangay Riverside Operations Desk. Awaiting responder verification.',
-      officialRemarkFil:
-        'Natanggap ng Barangay Riverside Desk. Hinihintay ang beripikasyon ng responder.',
+      officialRemark: `Received by ${profile.deskName}. Awaiting responder verification.`,
+      officialRemarkFil: `Natanggap ng ${profile.officialName} Desk. Hinihintay ang beripikasyon ng responder.`,
       createdAt: now.toISOString(),
       reporterName: payload.reporterName,
       reporterPhone: payload.reporterPhone,
@@ -565,8 +665,8 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
           title: 'Verified by Responder',
           titleFil: 'Bineripika ng Responder',
           timestamp: 'Pending',
-          detail: 'Queued for Barangay Tanod verification.',
-          detailFil: 'Naka-queue para sa beripikasyon ng Tanod.',
+          detail: 'Waiting for a barangay tanod to verify.',
+          detailFil: 'Naghihintay ng beripikasyon ng Tanod.',
           completed: false,
           active: false,
         },
@@ -617,32 +717,37 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
   },
 
   syncOfflineQueue: async () => {
-    const { offlineQueue, incidents, isOffline } = get();
+    const { offlineQueue, isOffline, activeBarangayId } = get();
     if (isOffline) {
       get().pushToast({
         tone: 'warning',
         title: 'Still offline',
-        subtitle: 'Will auto-sync automatically once signal returns.',
+        subtitle: 'Will be sent automatically once you have signal.',
       });
       return [];
     }
     if (offlineQueue.length === 0) return [];
 
     const timeLabel = nowTimeLabel();
-    let seq = incidents.reduce((max, inc) => {
-      const m = inc.trackingCode.match(/ALR-2026-(\d+)/);
-      return m ? Math.max(max, Number(m[1])) : max;
-    }, 106);
+    let seq = maxTrackingSeq(getAllOpsSlices(get()));
 
     const syncedCodes: string[] = [];
     const newRecords: IncidentRecord[] = [];
+    /* Reports queued for a barangay other than the active one go to its slice. */
+    const recordsByBarangay: Record<string, IncidentRecord[]> = {};
     const newAudits: AuditLogEntry[] = [];
 
     for (const q of offlineQueue) {
       seq += 1;
       const trackingCode = `ALR-2026-${String(seq).padStart(4, '0')}`;
       syncedCodes.push(trackingCode);
-      newRecords.push({
+      const targetId = isSupportedBarangay(q.barangayId) ? q.barangayId : activeBarangayId;
+      const targetProfile = getBarangayProfile(targetId);
+      const bucket =
+        targetId === activeBarangayId
+          ? newRecords
+          : (recordsByBarangay[targetId] ??= []);
+      bucket.push({
         id: `inc-sync-${seq}-${Date.now()}`,
         trackingCode,
         category: q.category,
@@ -658,7 +763,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
         ageMinutes: 2,
         sourceChannel: 'Offline Sync',
         status: 'received',
-        officialRemark: `Auto-synced from offline queue (${q.localCode}). Assigned to Brgy. Riverside triage.`,
+        officialRemark: `Auto-synced from offline queue (${q.localCode}). Assigned to ${targetProfile.shortLabel} triage.`,
         officialRemarkFil: `Awtomatikong na-sync mula sa offline queue (${q.localCode}).`,
         createdAt: q.createdAt,
         reporterName: q.reporterName,
@@ -671,8 +776,8 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
             title: 'Received / Logged',
             titleFil: 'Natanggap / Naitala',
             timestamp: timeLabel,
-            detail: `Synced from ${q.localCode} via IndexedDB FIFO queue.`,
-            detailFil: `Na-sync mula sa ${q.localCode} sa IndexedDB.`,
+            detail: `Sent from your phone (saved earlier as ${q.localCode}).`,
+            detailFil: `Naipadala mula sa iyong telepono (naka-save bilang ${q.localCode}).`,
             completed: true,
             active: true,
           },
@@ -681,8 +786,8 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
             title: 'Verified by Responder',
             titleFil: 'Bineripika ng Responder',
             timestamp: 'Pending',
-            detail: 'Queued for responder verification.',
-            detailFil: 'Naka-queue para sa beripikasyon.',
+            detail: 'Waiting for a responder to verify.',
+            detailFil: 'Naghihintay ng beripikasyon.',
             completed: false,
             active: false,
           },
@@ -715,7 +820,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
         role: 'System',
         action: 'INCIDENT_LOGGED',
         targetCode: trackingCode,
-        summary: `FIFO Offline Sync (${q.localCode} → ${trackingCode})`,
+        summary: `Report saved offline was sent (${q.localCode} → ${trackingCode})`,
       });
     }
 
@@ -726,16 +831,24 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       // ignore
     }
 
-    set((s) => ({
+    set((s) => {
+      const opsByBarangay = { ...s.opsByBarangay };
+      for (const [id, recs] of Object.entries(recordsByBarangay)) {
+        const slice = opsByBarangay[id] ?? createSeedOpsState(id);
+        opsByBarangay[id] = { ...slice, incidents: [...recs, ...slice.incidents] };
+      }
+      return {
+      opsByBarangay,
       incidents: [...newRecords, ...s.incidents],
       offlineQueue: [],
       auditLogs: [...s.auditLogs, ...newAudits],
-    }));
+      };
+    });
 
     get().pushToast({
       tone: 'success',
-      title: `Synced ${syncedCodes.length} offline report${syncedCodes.length > 1 ? 's' : ''}`,
-      subtitle: `Issued official code: ${syncedCodes[syncedCodes.length - 1]}`,
+      title: `Sent ${syncedCodes.length} saved report${syncedCodes.length > 1 ? 's' : ''}`,
+      subtitle: `Your tracking code: ${syncedCodes[syncedCodes.length - 1]}`,
     });
 
     return syncedCodes;
@@ -743,10 +856,17 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
 
   lookupTrackingCode: (rawCode) => {
     const normalized = rawCode.trim().toUpperCase();
-    const { incidents } = get();
-    const found = incidents.find((i) => i.trackingCode.toUpperCase() === normalized);
-    if (!found) return null;
-    return toPublicIncidentView(found, incidents);
+    /* Tracking codes are unique city-wide, so search every barangay. */
+    for (const [barangayId, slice] of Object.entries(getAllOpsSlices(get()))) {
+      const found = slice.incidents.find((i) => i.trackingCode.toUpperCase() === normalized);
+      if (found) {
+        return {
+          ...toPublicIncidentView(found, slice.incidents),
+          barangayName: getBarangayProfile(barangayId).officialName,
+        };
+      }
+    }
+    return null;
   },
 
   /* =========================================================================
@@ -754,19 +874,18 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
      ========================================================================= */
   signInTanod: (email) => get().signInStaffRole('tanod', email),
 
-  signInStaffRole: (role, email) => {
-    const baseUser =
-      role === 'system_admin'
-        ? DEFAULT_SYSADMIN_USER
-        : role === 'cdrrmo'
-          ? DEFAULT_CDRRMO_USER
-          : role === 'barangay_admin'
-            ? DEFAULT_BARANGAY_ADMIN_USER
-            : DEFAULT_TANOD_USER;
-    const user: StaffUser = {
-      ...baseUser,
-      email: email?.trim() || baseUser.email,
-    };
+  signInStaffRole: (role, email, barangayId) => {
+    const isBarangayRole = role === 'tanod' || role === 'barangay_admin';
+    const scopeId = isSupportedBarangay(barangayId) ? barangayId : get().activeBarangayId;
+    let user: StaffUser;
+    if (isBarangayRole) {
+      user = buildBarangayStaffUser(role, scopeId, email);
+    } else {
+      const baseUser = role === 'system_admin' ? DEFAULT_SYSADMIN_USER : DEFAULT_CDRRMO_USER;
+      user = { ...baseUser, email: email?.trim() || baseUser.email };
+    }
+    /* Barangay-scoped staff are locked to their own barangay (RBAC isolation). */
+    if (isBarangayRole) get().setActiveBarangay(user.barangayId, { silent: true });
     try {
       localStorage.setItem(STAFF_KEY, JSON.stringify(user));
     } catch {
@@ -791,7 +910,8 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
   },
 
   publishPurokAdvisory: (payload) => {
-    const { staffUser, advisory } = get();
+    const { staffUser, advisory, activeBarangayId } = get();
+    const profile = getBarangayProfile(activeBarangayId);
     const actor = staffUser ?? DEFAULT_BARANGAY_ADMIN_USER;
     const timeLabel = nowTimeLabel();
     const effectiveLevel: AlertLevel =
@@ -803,7 +923,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       red: 38,
     };
     const purokTag =
-      payload.puroks.length >= 6
+      payload.puroks.length >= profile.puroks.length
         ? 'All Puroks'
         : payload.puroks.join(' & ');
 
@@ -811,7 +931,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       id: `adv-feed-${Date.now()}`,
       title: payload.title || `${effectiveLevel.toUpperCase()} Alert • ${purokTag}`,
       level: payload.level,
-      sourceOrg: 'Brgy. Riverside BDRRMC',
+      sourceOrg: profile.bdrrmcName,
       timestamp: `${timeLabel} PHT`,
       status: 'active',
       readOnly: false,
@@ -825,7 +945,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       id: newFeedItem.id,
       level: effectiveLevel,
       rainfallMm: rainfallByLevel[effectiveLevel],
-      sourceOrg: 'Brgy. Riverside BDRRMC • PAGASA',
+      sourceOrg: `${profile.bdrrmcName} • PAGASA`,
       issuedTime: timeLabel,
       affectedPuroks: payload.puroks,
       titleEn: `${purokTag} Advisory`,
@@ -854,7 +974,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
           role: actor.roleLabel,
           action: 'ADVISORY_PUBLISHED',
           targetCode: newFeedItem.id.toUpperCase(),
-          summary: `Published ${newFeedItem.title} (source_org = Brgy. Riverside BDRRMC; superseded prior)`,
+          summary: `Published ${newFeedItem.title} (source_org = ${profile.bdrrmcName}; superseded prior)`,
         },
       ],
     }));
@@ -862,7 +982,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
     get().pushToast({
       tone: 'success',
       title: 'Official Purok Advisory Published',
-      subtitle: 'Public Home (/) atmospheric sky & offline cache updated live.',
+      subtitle: 'Residents now see this advisory on the home page.',
     });
   },
 
@@ -992,7 +1112,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       role: 'Tanod',
       action: 'PII_ACCESSED',
       targetCode: trackingCode,
-      summary: `PII Accessed by Tanod ${actorName} (Logged)`,
+      summary: `Resident contact details viewed by Tanod ${actorName}`,
     };
     set((s) => ({ auditLogs: [...s.auditLogs, entry] }));
   },
@@ -1027,14 +1147,14 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
           role: 'Tanod',
           action: 'DUPLICATE_MERGED',
           targetCode: parentCode,
-          summary: `Merged ${childCode} into ${parentCode} (Both codes synced)`,
+          summary: `Merged ${childCode} into ${parentCode} (both tracking codes still work)`,
         },
       ],
     }));
     get().pushToast({
       tone: 'success',
       title: `Merged ${childCode} into ${parentCode}`,
-      subtitle: 'Both resident tracking codes remain live-synced on /track.',
+      subtitle: 'Both residents can still track their own code.',
     });
   },
 
@@ -1148,18 +1268,16 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
     get().pushToast({
       tone: 'success',
       title: toastTitle,
-      subtitle: 'Live timeline synced to /track & RA 10173 audit logged.',
+      subtitle: 'Residents can see the update on the Track page.',
     });
   },
 
   createAssistedIntake: (payload) => {
-    const { incidents, staffUser } = get();
-    const actorName = staffUser?.name || DEFAULT_TANOD_USER.name;
+    const { staffUser, activeBarangayId } = get();
+    const profile = getBarangayProfile(activeBarangayId);
+    const actorName = staffUser?.name || profile.staff.tanodName;
     const timeLabel = nowTimeLabel();
-    const maxSeq = incidents.reduce((max, inc) => {
-      const m = inc.trackingCode.match(/ALR-2026-(\d+)/);
-      return m ? Math.max(max, Number(m[1])) : max;
-    }, 106);
+    const maxSeq = maxTrackingSeq(getAllOpsSlices(get()));
     const trackingCode = `ALR-2026-${String(maxSeq + 1).padStart(4, '0')}`;
     const initialStatus: IncidentStatus = payload.preVerify ? 'verified' : 'received';
 
@@ -1170,10 +1288,10 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       categoryLabel: payload.categoryLabel,
       urgency: payload.urgency,
       purok: payload.purok,
-      landmark: payload.landmark || 'Barangay Riverside',
-      lat: 14.3326,
-      lng: 121.0292,
-      description: `${payload.channel} assisted report encoded by Officer ${actorName} (${DEFAULT_TANOD_USER.badgeCode}).`,
+      landmark: payload.landmark || profile.officialName,
+      lat: profile.map.center[0],
+      lng: profile.map.center[1],
+      description: `${payload.channel} assisted report encoded by Officer ${actorName} (${staffUser?.badgeCode ?? profile.staff.tanodBadge}).`,
       priorityFlags: payload.priorityFlags,
       householdMembers: 2,
       ageMinutes: 0,
@@ -1216,8 +1334,8 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
           title: 'Responder Dispatched',
           titleFil: 'Ipinadala ang Responder',
           timestamp: 'Pending',
-          detail: 'Queued for rescue team dispatch.',
-          detailFil: 'Naka-queue para sa team.',
+          detail: 'Waiting for a rescue team to be sent.',
+          detailFil: 'Naghihintay ng ipapadalang team.',
           completed: false,
           active: false,
         },
@@ -1253,7 +1371,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
     get().pushToast({
       tone: 'success',
       title: `Tracking Slip Issued: ${trackingCode}`,
-      subtitle: 'Added live to Command Queue & public /track.',
+      subtitle: 'Added to the incident list • Resident can track it right away.',
     });
 
     return record;
@@ -1517,25 +1635,31 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
   },
 
   sendCdrrmoAugmentation: (note) => {
-    const { augmentationRequests, staffUser } = get();
-    const actorName = staffUser?.name || DEFAULT_TANOD_USER.name;
+    const { augmentationRequests, staffUser, activeBarangayId, shelters } = get();
+    const profile = getBarangayProfile(activeBarangayId);
+    const actorName = staffUser?.name || profile.staff.tanodName;
     const timeLabel = nowTimeLabel();
     const nextNum = 41 + augmentationRequests.length;
+    const fullest = [...shelters].sort(
+      (a, b) => b.occupancy / Math.max(1, b.capacity) - a.occupancy / Math.max(1, a.capacity),
+    );
     const code = `REQ-0${nextNum}`;
     const req: AugmentationRequest = {
       id: `aug-${Date.now()}`,
       code,
-      barangayName: 'Brgy. Riverside',
-      shelterName: 'Barangay Riverside Covered Court',
+      barangayName: profile.shortLabel,
+      shelterName: fullest[0]?.name ?? profile.officialName,
       summary: '50 gal Potable Water + Overflow Support',
       itemsDetail: '50 Gallons Potable Drinking Water + Overflow Support',
       note:
         note.trim() ||
-        '50 gallons potable drinking water for Covered Court + overflow transport for Elem. Annex.',
+        `50 gallons potable drinking water for ${fullest[0]?.shortName ?? 'primary shelter'}${
+          fullest[1] ? ` + overflow transport for ${fullest[1].shortName}` : ''
+        }.`,
       status: 'Pending',
-      etaText: 'SLA 0m',
-      slaLabel: 'SLA: Just now',
-      requestedBy: `Tanod ${actorName} • Brgy. Riverside BDRRMC`,
+      etaText: 'Just now',
+      slaLabel: 'Requested just now',
+      requestedBy: `Tanod ${actorName} • ${profile.bdrrmcName}`,
       createdAtLabel: 'Just now',
     };
 
@@ -1558,7 +1682,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
     get().pushToast({
       tone: 'success',
       title: `Sent ${code} to San Pedro CDRRMO`,
-      subtitle: 'Queued in City Hub Augmentation Pipeline.',
+      subtitle: 'Sent to the City Hub for approval.',
     });
 
     return req;
@@ -1585,24 +1709,39 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
           ? 'In Transit • ETA 12m'
           : `Delivered • ${timeLabel}`;
 
-    const isRiversideWaterDelivery =
+    const targetProfile = BARANGAY_PROFILES.find((p) => p.shortLabel === target.barangayName);
+    const isLiveWaterDelivery =
       nextStatus === 'Delivered' &&
-      target.barangayName === 'Brgy. Riverside' &&
+      Boolean(targetProfile) &&
       /water/i.test(`${target.summary} ${target.itemsDetail ?? ''} ${target.note}`);
+    const replenishWater = (stock: ReliefStockItem[]): ReliefStockItem[] =>
+      stock.map((item) =>
+        item.id === 'rs-water'
+          ? { ...item, quantityLabel: '65 gallons', status: 'adequate' }
+          : item,
+      );
 
-    set((s) => ({
+    set((s) => {
+      const isActiveTarget = targetProfile?.id === s.activeBarangayId;
+      const opsByBarangay =
+        isLiveWaterDelivery && targetProfile && !isActiveTarget
+          ? (() => {
+              const slice = s.opsByBarangay[targetProfile.id] ?? createSeedOpsState(targetProfile.id);
+              return {
+                ...s.opsByBarangay,
+                [targetProfile.id]: { ...slice, reliefStock: replenishWater(slice.reliefStock) },
+              };
+            })()
+          : s.opsByBarangay;
+      return {
+      opsByBarangay,
       augmentationRequests: s.augmentationRequests.map((r) =>
         r.id === requestId
           ? { ...r, status: nextStatus, etaText: nextEta, slaLabel: nextSla }
           : r,
       ),
-      reliefStock: isRiversideWaterDelivery
-        ? s.reliefStock.map((item) =>
-            item.id === 'rs-water'
-              ? { ...item, quantityLabel: '65 gallons', status: 'adequate' }
-              : item,
-          )
-        : s.reliefStock,
+      reliefStock:
+        isLiveWaterDelivery && isActiveTarget ? replenishWater(s.reliefStock) : s.reliefStock,
       auditLogs: [
         ...s.auditLogs,
         {
@@ -1613,23 +1752,25 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
           action: 'AUGMENTATION_UPDATED',
           targetCode: target.code,
           summary: `${target.code} (${target.barangayName}) transitioned to ${nextStatus}${
-            isRiversideWaterDelivery ? ' • Riverside Water Stock replenished to Adequate' : ''
+            isLiveWaterDelivery ? ` • ${target.barangayName} Water Stock replenished to Adequate` : ''
           }`,
         },
       ],
-    }));
+      };
+    });
 
     get().pushToast({
       tone: nextStatus === 'Delivered' ? 'success' : 'info',
       title: `${target.code} marked ${nextStatus}`,
-      subtitle: isRiversideWaterDelivery
-        ? 'Synced live to Brgy. Riverside • Drinking Water replenished to Adequate.'
+      subtitle: isLiveWaterDelivery
+        ? `Synced live to ${target.barangayName} • Drinking Water replenished to Adequate.`
         : `Synced live to ${target.barangayName} shelter logistics.`,
     });
   },
 
   publishCityAdvisory: (messageEn, level = 'orange') => {
-    const { staffUser, advisory } = get();
+    const { staffUser, advisory, activeBarangayId } = get();
+    const allPuroks = getBarangayProfile(activeBarangayId).puroks.map((p) => p.code);
     const actor = staffUser ?? DEFAULT_CDRRMO_USER;
     const timeLabel = nowTimeLabel();
     const trimmed = messageEn.trim();
@@ -1650,7 +1791,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       timestamp: `${timeLabel} PHT`,
       status: 'read_only',
       readOnly: true,
-      puroks: ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'],
+      puroks: allPuroks,
       messageEn: trimmed,
       messageFil: trimmed,
     };
@@ -1662,7 +1803,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
       rainfallMm: rainfallByLevel[level],
       sourceOrg: 'San Pedro CDRRMO',
       issuedTime: timeLabel,
-      affectedPuroks: ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'],
+      affectedPuroks: allPuroks,
       titleEn: 'San Pedro City Advisory',
       titleFil: 'Opisyal na Abiso • San Pedro CDRRMO',
       guidanceEn: [trimmed, advisory.guidanceEn[1], advisory.guidanceEn[2]],
@@ -1682,7 +1823,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
           role: actor.roleLabel,
           action: 'CITY_ADVISORY_PUBLISHED',
           targetCode: 'CITY-BULLETIN',
-          summary: `Broadcast City-Wide Advisory (source_org = San Pedro CDRRMO, immutable to barangays)`,
+          summary: `Broadcast City-Wide Advisory (from San Pedro CDRRMO — barangays cannot edit)`,
         },
       ],
     }));
@@ -1690,7 +1831,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
     get().pushToast({
       tone: 'success',
       title: 'City-Wide Advisory Broadcasted',
-      subtitle: 'Live on Public Home (/) with immutable source_org = San Pedro CDRRMO.',
+      subtitle: 'Now showing on the residents\' home page as an official San Pedro CDRRMO advisory.',
     });
   },
 
@@ -1708,14 +1849,14 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
           role: actor.roleLabel,
           action: 'SITREP_EXPORTED',
           targetCode: `SITREP-04-${format}`,
-          summary: `Exported RA 10173 anonymized City SitRep #04 (.${format}, 0 PII fields)`,
+          summary: `Downloaded City SitRep #04 (${format === 'CSV' ? 'spreadsheet' : format}, personal details removed)`,
         },
       ],
     }));
     get().pushToast({
       tone: 'success',
       title: format === 'CSV' ? 'SitRep #04 (.CSV) Downloaded' : 'Print SitRep (.PDF) Ready',
-      subtitle: 'RA 10173 PII Isolation Verified — 0 personal fields included.',
+      subtitle: 'Privacy check passed — no personal details included (RA 10173).',
     });
   },
 
@@ -1728,12 +1869,12 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
     const timeLabel = nowTimeLabel();
     const roleLabelMap: Record<StaffRole, { desktop: string; mobile: string }> = {
       tanod: {
-        desktop: `Tanod • ${payload.barangayId === 'brgy-riverside' ? 'Brgy. Riverside' : 'San Pedro'}`,
-        mobile: `Tanod • ${payload.barangayId === 'brgy-riverside' ? 'Brgy. Riverside' : 'San Pedro'}`,
+        desktop: `Tanod • ${scopeName(payload.barangayId)}`,
+        mobile: `Tanod • ${scopeName(payload.barangayId)}`,
       },
       barangay_admin: {
         desktop: `Brgy. Admin • ${payload.mfaEnabled ? 'MFA' : 'Standard'}`,
-        mobile: 'Barangay Admin • Riverside',
+        mobile: `Barangay Admin • ${scopeName(payload.barangayId).replace(/^Brgy\. /, '')}`,
       },
       cdrrmo: {
         desktop: 'CDRRMO • Citywide',
@@ -1793,7 +1934,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
           ? 'Brgy. Admin • MFA'
           : role === 'system_admin'
             ? 'SysAdmin • Governance'
-            : `Tanod • ${barangayId === 'brgy-riverside' ? 'Brgy. Riverside' : 'San Pedro'}`;
+            : `Tanod • ${scopeName(barangayId)}`;
 
     set((s) => ({
       managedAccounts: s.managedAccounts.map((acc) =>
@@ -1925,8 +2066,8 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
         .split('•')
         .map((x) => x.trim())
         .filter(Boolean),
-      recommendedRouteId: 'route-high-road',
-      walkDistanceText: 'San Isidro High Road • Passable (520m walk)',
+      recommendedRouteId: get().safeRoutes[0]?.id ?? '',
+      walkDistanceText: `${get().safeRoutes[0]?.name ?? 'Nearest safe route'} • Check route status`,
       lat: payload.lat,
       lng: payload.lng,
       note: payload.note.trim() || 'PWD Ready • Backup Power',
@@ -1988,25 +2129,21 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
     } catch {
       // ignore
     }
+    const { activeBarangayId } = get();
+    const fresh = createSeedOpsState(activeBarangayId);
     set({
-      calmMode: false,
-      advisory: INITIAL_ADVISORY,
-      advisoryFeed: INITIAL_ADVISORY_FEED,
-      roadAuditLogs: INITIAL_ROAD_AUDIT_LOGS,
-      shelters: INITIAL_SHELTERS,
-      safeRoutes: INITIAL_SAFE_ROUTES,
-      incidents: INITIAL_INCIDENTS,
-      reliefStock: INITIAL_RELIEF_STOCK,
-      reliefStockByShelter: INITIAL_RELIEF_STOCK_BY_SHELTER,
-      reliefDistributions: INITIAL_RELIEF_DISTRIBUTIONS,
+      calmMode: fresh.advisory.level === 'normal',
+      opsByBarangay: {},
+      ...fresh,
+      selectedShelterId: fresh.shelters[0]?.id ?? '',
       augmentationRequests: INITIAL_AUGMENTATION_REQUESTS,
       managedAccounts: INITIAL_MANAGED_ACCOUNTS,
       auditLogs: INITIAL_AUDIT_LOGS,
     });
     get().pushToast({
       tone: 'info',
-      title: 'Demo Data Reset to Clean Baseline',
-      subtitle: 'All 5 portals restored to initial Barangay Riverside scenario.',
+      title: 'Operational Data Reset to Baseline',
+      subtitle: 'All 5 portals restored to the initial scenario for every barangay.',
     });
   },
 
@@ -2028,15 +2165,7 @@ export const useAlertayoStore = create<AlertayoState>((set, get) => ({
 /* Persist cross-role operational mutations automatically so role switches & reloads stay in sync */
 useAlertayoStore.subscribe((state) => {
   saveOpsState({
-    advisory: state.advisory,
-    advisoryFeed: state.advisoryFeed,
-    roadAuditLogs: state.roadAuditLogs,
-    shelters: state.shelters,
-    safeRoutes: state.safeRoutes,
-    incidents: state.incidents,
-    reliefStock: state.reliefStock,
-    reliefStockByShelter: state.reliefStockByShelter,
-    reliefDistributions: state.reliefDistributions,
+    byBarangay: { ...state.opsByBarangay, [state.activeBarangayId]: pickOpsSlice(state) },
     augmentationRequests: state.augmentationRequests,
     managedAccounts: state.managedAccounts,
     auditLogs: state.auditLogs,

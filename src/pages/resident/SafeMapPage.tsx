@@ -4,11 +4,12 @@ import { Check, MapPin, Navigation, ShieldAlert } from 'lucide-react';
 import { ResidentShell } from '../../components/layout/ResidentShell';
 import { ListenButton } from '../../components/accessibility/ListenButton';
 import { getCopy } from '../../data/i18n';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 
-const RiversideSafeMap = lazy(() =>
-  import('../../components/map/RiversideSafeMap').then((mod) => ({
-    default: mod.RiversideSafeMap,
+const BarangaySafeMap = lazy(() =>
+  import('../../components/map/BarangaySafeMap').then((mod) => ({
+    default: mod.BarangaySafeMap,
   })),
 );
 
@@ -31,7 +32,8 @@ export const SafeMapPage: React.FC = () => {
   const [showRoutes, setShowRoutes] = useState(true);
   const [showFloodZones, setShowFloodZones] = useState(true);
 
-  const t = getCopy(lang);
+  const barangay = useActiveBarangay();
+  const t = getCopy(lang, barangay);
   const selectedShelter =
     shelters.find((s) => s.id === selectedShelterId) ?? shelters[0];
   const selectedPct = Math.round(
@@ -220,11 +222,11 @@ export const SafeMapPage: React.FC = () => {
           <Suspense
             fallback={
               <div className="flex h-full items-center justify-center bg-[var(--color-surface-subtle)] text-[12px] text-[var(--color-text-muted)]">
-                Loading Barangay Riverside GeoJSON…
+                Loading {barangay.officialName} map…
               </div>
             }
           >
-            <RiversideSafeMap
+            <BarangaySafeMap
               shelters={shelters}
               routes={safeRoutes}
               selectedShelterId={selectedShelter.id}
@@ -420,11 +422,11 @@ export const SafeMapPage: React.FC = () => {
             <Suspense
               fallback={
                 <div className="flex h-full items-center justify-center bg-[var(--color-surface-subtle)] text-[13px] text-[var(--color-text-muted)]">
-                  Loading Barangay Riverside GeoJSON map…
+                  Loading {barangay.officialName} map…
                 </div>
               }
             >
-              <RiversideSafeMap
+              <BarangaySafeMap
                 shelters={shelters}
                 routes={safeRoutes}
                 selectedShelterId={selectedShelter.id}

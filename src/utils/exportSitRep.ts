@@ -1,10 +1,9 @@
 import type {
   Advisory,
   AugmentationRequest,
+  BarangayOpsState,
+  BarangayProfile,
   CityBarangayRollup,
-  IncidentRecord,
-  SafeRoute,
-  Shelter,
 } from '../types/domain';
 
 function csvEscape(value: string | number): string {
@@ -15,101 +14,117 @@ function csvEscape(value: string | number): string {
   return str;
 }
 
+export interface SitRepLiveBarangay {
+  profile: BarangayProfile;
+  ops: BarangayOpsState;
+}
+
 export interface SitRepCsvInput {
+  /** City-level advisory used for the report header. */
   advisory: Advisory;
-  shelters: Shelter[];
-  safeRoutes: SafeRoute[];
-  incidents: IncidentRecord[];
+  /** Every fully-supported (live) barangay with its operational state. */
+  liveBarangays: SitRepLiveBarangay[];
   augmentationRequests: AugmentationRequest[];
+  /** Rollups for barangays not yet onboarded to live data. */
   cityBarangays: CityBarangayRollup[];
 }
+
+const pct = (a: number, b: number) => `${Math.round((a / Math.max(1, b)) * 100)}%`;
+const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((acc, x) => acc + f(x), 0);
 
 /**
  * Generates an RFC-4180 compliant, RA 10173 anonymized City Situation Report CSV (AC-10).
  * Strictly excludes reporter names, phone numbers, photos, and house-level addresses.
  */
 export function buildAnonymizedSitRepCsv(input: SitRepCsvInput): string {
-  const {
-    advisory,
-    shelters,
-    safeRoutes,
-    incidents,
-    augmentationRequests,
-    cityBarangays,
-  } = input;
+  const { advisory, liveBarangays, augmentationRequests, cityBarangays } = input;
 
-  const riversideOcc = shelters.reduce((sum, s) => sum + s.occupancy, 0);
-  const riversideCap = shelters.reduce((sum, s) => sum + s.capacity, 0);
-  const cityOcc =
-    riversideOcc + cityBarangays.reduce((sum, b) => sum + b.evacuees, 0);
+  const live = liveBarangays.map(({ profile, ops }) => {
+    const occ = sum(ops.shelters, (s) => s.occupancy);
+    const cap = sum(ops.shelters, (s) => s.capacity);
+    const activeIncidents = ops.incidents.filter((i) => !i.mergedIntoCode && !i.isFalseReport);
+    const high = activeIncidents.filter((i) => i.urgency === 'high' && i.status !== 'resolved').length;
+    return { profile, ops, occ, cap, activeIncidents, high };
+  });
+
+  const cityOcc = sum(live, (b) => b.occ) + sum(cityBarangays, (b) => b.evacuees);
   const cityCap =
-    riversideCap +
-    cityBarangays
-      .filter((b) => b.evacuees > 0)
-      .reduce((sum, b) => sum + b.capacity, 0);
-  const cityPct = Math.round((cityOcc / Math.max(1, cityCap)) * 100);
-
-  const activeIncidents = incidents.filter((i) => !i.mergedIntoCode);
-  const criticalCount =
-    activeIncidents.filter(
-      (i) => i.urgency === 'high' && i.status !== 'resolved',
-    ).length + 1; // +1 Brgy. Landayan escalated boat dispatch
+    sum(live, (b) => b.cap) +
+    sum(
+      cityBarangays.filter((b) => b.evacuees > 0),
+      (b) => b.capacity,
+    );
+  const criticalCount = sum(live, (b) => b.high) + 1; // +1 Brgy. Landayan escalated boat dispatch
 
   const rows: (string | number)[][] = [
     ['ALERTAYO — SAN PEDRO CITY DRRMO SITUATION REPORT #04'],
     ['Generated At (PHT)', `${advisory.issuedDate} ${advisory.issuedTime} PHT`],
     ['Active Alert Level', `${advisory.level.toUpperCase()} (${advisory.rainfallMm} mm/hr)`],
-    ['Total City Evacuees', `${cityOcc} / ${cityCap} (${cityPct}%)`],
+    ['Total City Evacuees', `${cityOcc} / ${cityCap} (${pct(cityOcc, cityCap)})`],
     ['Escalated Critical Incidents', criticalCount],
     ['RA 10173 PII Isolation', 'VERIFIED (0 Reporter Names, 0 Phone Numbers, 0 Photos)'],
     [],
     ['SECTION 1: BARANGAY STATUS ROLLUP (SAN PEDRO, LAGUNA)'],
     ['Barangay', 'Corridor', 'Alert Level', 'Evacuees', 'Capacity', 'Occupancy %', 'Escalations'],
-    [
-      'Brgy. Riverside (Live Pilot)',
-      'San Isidro River Corridor',
-      advisory.level.toUpperCase(),
-      riversideOcc,
-      riversideCap,
-      `${Math.round((riversideOcc / Math.max(1, riversideCap)) * 100)}%`,
-      `${activeIncidents.filter((i) => i.urgency === 'high' && i.status !== 'resolved').length} High`,
-    ],
+    ...live.map((b) => [
+      `${b.profile.shortLabel} (Live)`,
+      b.profile.corridor,
+      b.ops.advisory.level.toUpperCase(),
+      b.occ,
+      b.cap,
+      pct(b.occ, b.cap),
+      `${b.high} High`,
+    ]),
     ...cityBarangays.map((b) => [
       b.name,
       b.corridor,
       b.alertLevel.toUpperCase(),
       b.evacuees,
       b.capacity,
-      `${Math.round((b.evacuees / Math.max(1, b.capacity)) * 100)}%`,
+      pct(b.evacuees, b.capacity),
       b.escalationsLabel,
     ]),
     [],
-    ['SECTION 2: BARANGAY RIVERSIDE SHELTER CAPACITIES (LIVE)'],
-    ['Shelter Name', 'Status', 'Occupancy', 'Capacity', 'Families', 'Occupancy %'],
-    ...shelters.map((s) => [
-      s.name,
-      s.status.toUpperCase(),
-      s.occupancy,
-      s.capacity,
-      s.families,
-      `${Math.round((s.occupancy / Math.max(1, s.capacity)) * 100)}%`,
-    ]),
+    ['SECTION 2: LIVE BARANGAY SHELTER CAPACITIES'],
+    ['Barangay', 'Shelter Name', 'Status', 'Occupancy', 'Capacity', 'Families', 'Occupancy %'],
+    ...live.flatMap((b) =>
+      b.ops.shelters.map((s) => [
+        b.profile.shortLabel,
+        s.name,
+        s.status.toUpperCase(),
+        s.occupancy,
+        s.capacity,
+        s.families,
+        pct(s.occupancy, s.capacity),
+      ]),
+    ),
     [],
     ['SECTION 3: ANONYMIZED INCIDENT SUMMARY (ZERO PII)'],
-    ['Tracking Code', 'Category', 'Urgency', 'Purok', 'Status', 'Assigned Team', 'Source Channel'],
-    ...activeIncidents.map((inc) => [
-      inc.trackingCode,
-      inc.categoryLabel,
-      inc.urgency.toUpperCase(),
-      inc.purok,
-      inc.status.toUpperCase(),
-      inc.assignedTeam ?? 'Unassigned',
-      inc.sourceChannel,
-    ]),
+    ['Barangay', 'Tracking Code', 'Category', 'Urgency', 'Purok', 'Status', 'Assigned Team', 'Source Channel'],
+    ...live.flatMap((b) =>
+      b.activeIncidents.map((inc) => [
+        b.profile.shortLabel,
+        inc.trackingCode,
+        inc.categoryLabel,
+        inc.urgency.toUpperCase(),
+        inc.purok,
+        inc.status.toUpperCase(),
+        inc.assignedTeam ?? 'Unassigned',
+        inc.sourceChannel,
+      ]),
+    ),
     [],
     ['SECTION 4: SAFE-ROUTE PASSABILITY STATUS'],
-    ['Route Name', 'Destination', 'Status', 'Field Condition'],
-    ...safeRoutes.map((r) => [r.name, r.destination, r.status.toUpperCase(), r.conditionText]),
+    ['Barangay', 'Route Name', 'Destination', 'Status', 'Field Condition'],
+    ...live.flatMap((b) =>
+      b.ops.safeRoutes.map((r) => [
+        b.profile.shortLabel,
+        r.name,
+        r.destination,
+        r.status.toUpperCase(),
+        r.conditionText,
+      ]),
+    ),
     [],
     ['SECTION 5: AUGMENTATION REQUEST PIPELINE (WF-5)'],
     ['Request Code', 'Barangay', 'Resource Summary', 'Status', 'ETA / Notes'],

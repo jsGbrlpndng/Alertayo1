@@ -16,6 +16,9 @@ import {
 } from 'lucide-react';
 import { ResponderShell } from '../../components/layout/ResponderShell';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
+import { BARANGAY_PROFILES } from '../../data/barangays';
+import { CITY_BARANGAYS } from '../../data/seedData';
 import type { AuditLogEntry, ManagedLguAccount, Shelter, StaffRole } from '../../types/domain';
 import { buildAuditLogCsv, triggerAuditCsvDownload } from '../../utils/exportAuditCsv';
 
@@ -107,6 +110,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
     recordAuditCsvExport,
     resetDemoState,
   } = useAlertayoStore();
+  const barangay = useActiveBarangay();
   const isFil = lang === 'fil';
 
   /* 14A Account Modal State */
@@ -114,11 +118,11 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newRole, setNewRole] = useState<StaffRole>('tanod');
-  const [newBrgy, setNewBrgy] = useState('brgy-riverside');
+  const [newBrgy, setNewBrgy] = useState(barangay.id);
   const [newMfa, setNewMfa] = useState(true);
   const [editingAccount, setEditingAccount] = useState<ManagedLguAccount | null>(null);
   const [editRole, setEditRole] = useState<StaffRole>('tanod');
-  const [editBrgy, setEditBrgy] = useState('brgy-riverside');
+  const [editBrgy, setEditBrgy] = useState(barangay.id);
 
   /* 14B Shelter Master Modal State */
   const [editingShelter, setEditingShelter] = useState<Shelter | null>(null);
@@ -126,8 +130,8 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
   const [shName, setShName] = useState('');
   const [shCap, setShCap] = useState('200');
   const [shNote, setShNote] = useState('PWD Ready • Generator');
-  const [shLat, setShLat] = useState('14.3335');
-  const [shLng, setShLng] = useState('121.0289');
+  const [shLat, setShLat] = useState(String(barangay.map.center[0]));
+  const [shLng, setShLng] = useState(String(barangay.map.center[1]));
 
   /* 14C Audit Log Filter & Search State */
   const [auditFilter, setAuditFilter] = useState<AuditFilter>('all');
@@ -196,15 +200,15 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
     setShName('');
     setShCap('150');
     setShNote('PWD Ready • Potable Water');
-    setShLat('14.3340');
-    setShLng('121.0295');
+    setShLat(String(barangay.map.center[0]));
+    setShLng(String(barangay.map.center[1]));
   };
 
   const handleSaveShelter = (e: React.FormEvent) => {
     e.preventDefault();
     const parsedCap = Math.max(20, Number.parseInt(shCap, 10) || 150);
-    const parsedLat = Number.parseFloat(shLat) || 14.333;
-    const parsedLng = Number.parseFloat(shLng) || 121.028;
+    const parsedLat = Number.parseFloat(shLat) || barangay.map.center[0];
+    const parsedLng = Number.parseFloat(shLng) || barangay.map.center[1];
     if (creatingShelter) {
       if (!shName.trim()) return;
       addMasterShelter({
@@ -514,10 +518,17 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
               {/* Polygon Boundary Card */}
               <div className="rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4 lg:rounded-[20px] lg:p-5">
                 <div className="font-display text-[13.5px] font-semibold text-[var(--color-text-primary)] lg:text-[14.5px]">
-                  Brgy. Riverside Polygon (Puroks 1–6)
+                  {barangay.shortLabel} Polygon ({barangay.puroks.length}{' '}
+                  {barangay.puroks[0]?.label.startsWith('Zone') ? 'Zones' : 'Puroks'})
                 </div>
                 <div className="mt-1 text-[11.5px] font-medium text-[var(--color-success)] lg:text-[12px]">
-                  0.09570 km² • 3,163 pop • Bundled &lt;40 KB
+                  {barangay.map.boundary
+                    ? `${barangay.map.boundary.length - 1} vertices • OSM boundary`
+                    : 'Boundary pending'}
+                  {barangay.psgc ? ` • PSGC ${barangay.psgc}` : ''}
+                  {barangay.population
+                    ? ` • ${barangay.population.count.toLocaleString()} pop (${barangay.population.year})`
+                    : ''}
                 </div>
               </div>
 
@@ -806,20 +817,22 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
 
               <div className="mt-4 space-y-2.5">
                 {[
-                  {
-                    name: 'brgy-riverside (Pilot Live)',
-                    meta: `${shelters.length} Shelters • ${safeRoutes.length} Safe Routes • 6 Puroks`,
-                    badge: 'ACTIVE PILOT',
+                  ...BARANGAY_PROFILES.map((p) => ({
+                    name: `${p.id} (${p.coverage === 'primary' ? 'Primary • Live' : 'Live'})`,
+                    meta: `${(p.id === barangay.id ? shelters : p.seed.shelters).length} Shelters • ${
+                      (p.id === barangay.id ? safeRoutes : p.seed.safeRoutes).length
+                    } Safe Routes • ${p.puroks.length} ${p.puroks[0]?.label.startsWith('Zone') ? 'Zones' : 'Puroks'}`,
+                    badge: p.coverage === 'primary' ? 'PRIMARY' : 'ACTIVE',
                     tone: 'bg-[var(--color-success-soft)] text-[var(--color-success)]',
-                  },
+                  })),
                   {
-                    name: 'brgy-landayan & brgy-cuyab',
+                    name: CITY_BARANGAYS.map((b) => b.id).join(' & '),
                     meta: 'City Rollup Connected • Lakeshore Corridor Ready',
                     badge: 'CITY SYNCED',
                     tone: 'bg-[var(--color-info-soft)] text-[#1d4ed8] dark:text-[#60a5fa]',
                   },
                   {
-                    name: '24 Additional San Pedro Barangays',
+                    name: `${27 - BARANGAY_PROFILES.length - CITY_BARANGAYS.length} Additional San Pedro Barangays`,
                     meta: 'Partition schema & RBAC templates provisioned',
                     badge: 'READY TO SCALE',
                     tone: 'bg-[#f5f3ff] text-[#6d28d9] dark:bg-[#7c3aed]/20 dark:text-[#c4b5fd]',
@@ -850,8 +863,8 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                   className="btn-tactile mt-4 flex h-[40px] w-full items-center justify-center rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] text-[12px] font-semibold text-[var(--color-text-primary)] hover:border-[#7c3aed]/50"
                 >
                   {isFil
-                    ? 'I-reset ang Demo Data sa Simula'
-                    : 'Reset Demo Scenario to Clean Baseline'}
+                    ? 'I-reset ang Operational Data'
+                    : 'Reset Operational Data to Baseline'}
                 </button>
               </div>
             </section>
@@ -898,7 +911,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                     required
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    placeholder="e.g. Roberto Mendoza"
+                    placeholder="e.g. Kenshin Gerard Romulo"
                     className="mt-1 h-[44px] w-full rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] px-3.5 text-[13px] text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30"
                   />
                 </div>
@@ -911,7 +924,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                     required
                     value={newEmail}
                     onChange={(e) => setNewEmail(e.target.value)}
-                    placeholder="r.mendoza@riverside.gov.ph"
+                    placeholder={`name@${barangay.emailDomain}`}
                     className="mt-1 h-[44px] w-full rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] px-3.5 text-[13px] text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30"
                   />
                 </div>
@@ -940,7 +953,11 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                       onChange={(e) => setNewBrgy(e.target.value)}
                       className="mt-1 h-[42px] w-full rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] px-3 text-[12.5px] text-[var(--color-text-primary)]"
                     >
-                      <option value="brgy-riverside">Brgy. Riverside</option>
+                      {BARANGAY_PROFILES.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.shortLabel}
+                        </option>
+                      ))}
                       <option value="city-san-pedro">San Pedro Citywide</option>
                     </select>
                   </div>
@@ -1033,7 +1050,11 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                     onChange={(e) => setEditBrgy(e.target.value)}
                     className="mt-1 h-[42px] w-full rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] px-3 text-[12.5px] text-[var(--color-text-primary)]"
                   >
-                    <option value="brgy-riverside">Brgy. Riverside</option>
+                    {BARANGAY_PROFILES.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.shortLabel}
+                      </option>
+                    ))}
                     <option value="city-san-pedro">San Pedro Citywide</option>
                   </select>
                 </div>
@@ -1114,7 +1135,7 @@ export const SystemAdminPage: React.FC<SystemAdminPageProps> = ({
                     required
                     value={shName}
                     onChange={(e) => setShName(e.target.value)}
-                    placeholder="e.g. San Isidro Parish Hall"
+                    placeholder="e.g. Barangay Covered Court"
                     className="mt-1 h-[44px] w-full rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] px-3.5 text-[13px] text-[var(--color-text-primary)]"
                   />
                 </div>

@@ -9,6 +9,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { ListenButton } from '../accessibility/ListenButton';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
+import { purokShortName } from '../../data/barangays';
 import type { Advisory, AdvisoryFeedItem, AlertLevel, Language } from '../../types/domain';
 
 export function getAdvisoryBannerGradient(level: AlertLevel | 'info'): string {
@@ -68,13 +70,15 @@ export const LiveBannerCarousel: React.FC<LiveBannerCarouselProps> = ({
   className = '',
 }) => {
   const isFil = lang === 'fil';
+  const barangay = useActiveBarangay();
+  const allPurokCount = barangay.puroks.length;
 
   const slides = useMemo(() => {
     const filtered =
       filterPuroks && filterPuroks.length > 0 && !filterPuroks.includes('All')
         ? advisoryFeed.filter(
             (item) =>
-              item.puroks.length >= 6 ||
+              item.puroks.length >= allPurokCount ||
               item.puroks.some((p) => filterPuroks.includes(p)),
           )
         : advisoryFeed;
@@ -96,7 +100,7 @@ export const LiveBannerCarousel: React.FC<LiveBannerCarouselProps> = ({
         messageFil: advisory.guidanceFil[0] ?? '',
       },
     ];
-  }, [advisory, advisoryFeed, filterPuroks, isFil]);
+  }, [advisory, advisoryFeed, filterPuroks, isFil, allPurokCount]);
 
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -124,11 +128,11 @@ export const LiveBannerCarousel: React.FC<LiveBannerCarouselProps> = ({
   const levelBadge = getAdvisoryLevelBadge(current.level, isFil);
   const bodyCopy = isFil ? current.messageFil : current.messageEn;
   const purokSummary =
-    current.puroks.length >= 6
+    current.puroks.length >= allPurokCount
       ? isFil
         ? 'Lahat ng Purok'
         : 'All Puroks'
-      : `Purok ${current.puroks.map((p) => p.replace('P', '')).join(' & ')}`;
+      : current.puroks.map((p) => purokShortName(barangay, p)).join(' & ');
 
   const statusPill =
     current.status === 'active'
@@ -156,7 +160,7 @@ export const LiveBannerCarousel: React.FC<LiveBannerCarouselProps> = ({
             <Radio className="h-3.5 w-3.5" strokeWidth={2} />
           </span>
           <h2 className="truncate font-display text-[15px] font-semibold text-[var(--color-text-primary)] lg:text-[16.5px]">
-            {heading ?? (isFil ? 'Live na Opisyal na Babala' : 'Live Public Banner Preview')}
+            {heading ?? (isFil ? 'Live na Opisyal na Babala' : 'Latest Official Advisories')}
           </h2>
         </div>
 
@@ -271,9 +275,7 @@ export const LiveBannerCarousel: React.FC<LiveBannerCarouselProps> = ({
                   {advisory.issuedDate} • {current.timestamp}
                 </span>
                 <span>
-                  {isFil
-                    ? `Ilog San Isidro: ${advisory.riverLevelM.toFixed(1)}m (${advisory.riverTrend})`
-                    : `San Isidro River: ${advisory.riverLevelM.toFixed(1)}m (${advisory.riverTrend})`}
+                  {`${isFil ? barangay.waterway.nameFil : barangay.waterway.nameEn}: ${advisory.riverLevelM.toFixed(1)}m (${advisory.riverTrend})`}
                 </span>
               </div>
             </div>

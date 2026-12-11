@@ -1,13 +1,17 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
-import {
-  BRGY_RIVERSIDE_CENTER,
-  FLOOD_ZONES,
-  SAN_ISIDRO_RIVER_PATH,
-} from '../../data/brgyRiversideGeoJson';
-import type { IncidentRecord, SafeRoute, Shelter, ThemeMode } from '../../types/domain';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
+import type {
+  BarangayProfile,
+  IncidentRecord,
+  SafeRoute,
+  Shelter,
+  ThemeMode,
+} from '../../types/domain';
 
-interface RiversideSafeMapProps {
+interface BarangaySafeMapProps {
+  /** Barangay to draw; defaults to the active barangay. */
+  profile?: BarangayProfile;
   shelters: Shelter[];
   routes: SafeRoute[];
   incidents?: IncidentRecord[];
@@ -28,7 +32,8 @@ interface RiversideSafeMapProps {
   className?: string;
 }
 
-export const RiversideSafeMap: React.FC<RiversideSafeMapProps> = ({
+export const BarangaySafeMap: React.FC<BarangaySafeMapProps> = ({
+  profile: profileProp,
   shelters,
   routes,
   incidents = [],
@@ -39,7 +44,7 @@ export const RiversideSafeMap: React.FC<RiversideSafeMapProps> = ({
   showFloodZones = true,
   showIncidents = false,
   showClusters = false,
-  badgeLabel = 'Offline GeoJSON',
+  badgeLabel = 'Saved for Offline',
   theme,
   compact = false,
   interactivePin = null,
@@ -48,6 +53,8 @@ export const RiversideSafeMap: React.FC<RiversideSafeMapProps> = ({
   onPickLocation,
   className = '',
 }) => {
+  const activeProfile = useActiveBarangay();
+  const profile = profileProp ?? activeProfile;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layersRef = useRef<L.LayerGroup | null>(null);
@@ -56,25 +63,20 @@ export const RiversideSafeMap: React.FC<RiversideSafeMapProps> = ({
     if (!containerRef.current || mapRef.current) return;
 
     const map = L.map(containerRef.current, {
-      center: BRGY_RIVERSIDE_CENTER,
-      zoom: compact ? 15 : 15,
+      center: profile.map.center,
+      zoom: 15,
       zoomSnap: 0.25,
       zoomControl: false,
       attributionControl: !compact,
     });
+    map.attributionControl?.setPrefix(false);
 
     // Fit all shelters & routes comfortably inside viewport with generous padding
-    map.fitBounds(
-      [
-        [14.3296, 121.0254],
-        [14.3366, 121.0346],
-      ],
-      { padding: [26, 26], maxZoom: 16 },
-    );
+    map.fitBounds(profile.map.bounds, { padding: [26, 26], maxZoom: 16 });
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '&copy; OSM • Brgy. Riverside GeoJSON',
+      attribution: profile.map.attribution,
     }).addTo(map);
 
     const group = L.layerGroup().addTo(map);
@@ -103,7 +105,8 @@ export const RiversideSafeMap: React.FC<RiversideSafeMapProps> = ({
       mapRef.current = null;
       layersRef.current = null;
     };
-  }, [compact, onPickLocation]);
+    // Re-create the map when switching barangays so it recentres on the new area.
+  }, [compact, onPickLocation, profile]);
 
   useEffect(() => {
     const group = layersRef.current;
@@ -112,18 +115,33 @@ export const RiversideSafeMap: React.FC<RiversideSafeMapProps> = ({
 
     group.clearLayers();
 
-    // San Isidro River Corridor (Always visible in bundled GeoJSON)
-    L.polyline(SAN_ISIDRO_RIVER_PATH, {
-      color: theme === 'dark' ? '#38bdf8' : '#3b95e8',
-      weight: compact ? 8 : 11,
-      opacity: theme === 'dark' ? 0.35 : 0.48,
-      lineCap: 'round',
-      lineJoin: 'round',
-    }).addTo(group);
+    // Barangay administrative boundary (bundled offline)
+    if (profile.map.boundary && profile.map.boundary.length > 2) {
+      L.polygon(profile.map.boundary, {
+        color: theme === 'dark' ? '#93c5fd' : '#174b8a',
+        weight: compact ? 1.5 : 2,
+        dashArray: '6 5',
+        fill: false,
+        interactive: false,
+      }).addTo(group);
+    }
+
+    // Waterway corridor (always visible in the bundled offline layer)
+    for (const path of profile.waterway.paths) {
+      L.polyline(path, {
+        color: theme === 'dark' ? '#38bdf8' : '#3b95e8',
+        weight: compact ? 6 : 8,
+        opacity: theme === 'dark' ? 0.35 : 0.48,
+        lineCap: 'round',
+        lineJoin: 'round',
+      })
+        .bindTooltip(profile.waterway.nameEn, { sticky: true })
+        .addTo(group);
+    }
 
     // Flood Zone Polygons
     if (showFloodZones) {
-      for (const zone of FLOOD_ZONES) {
+      for (const zone of profile.hazardZones) {
         const isHigh = zone.risk === 'high';
         L.polygon(zone.coordinates, {
           color: isHigh ? '#dc2626' : '#d97706',
@@ -220,7 +238,11 @@ export const RiversideSafeMap: React.FC<RiversideSafeMapProps> = ({
         });
 
         const marker = L.marker([shelter.lat, shelter.lng], { icon }).addTo(group);
-        marker.bindTooltip(`${shelter.name} (${shelter.occupancy}/${shelter.capacity})`);
+        marker.bindTooltip(
+          `${shelter.name} (${shelter.occupancy}/${shelter.capacity})${
+            shelter.address ? `<br/><span style="opacity:.75">${shelter.address}</span>` : ''
+          }`,
+        );
         if (onSelectShelter) {
           marker.on('click', () => onSelectShelter(shelter.id));
         }
@@ -269,8 +291,8 @@ export const RiversideSafeMap: React.FC<RiversideSafeMapProps> = ({
       }
     }
 
-    // Resident GPS Pulse Dot (Purok 1 reference)
-    const gpsCoords: [number, number] = interactivePin ?? [14.3316, 121.0268];
+    // Resident GPS Pulse Dot (default reference pin inside the barangay)
+    const gpsCoords: [number, number] = interactivePin ?? profile.map.defaultPin;
     const gpsIcon = L.divIcon({
       className: 'alertayo-gps-pin',
       iconSize: [28, 28],
@@ -302,6 +324,7 @@ export const RiversideSafeMap: React.FC<RiversideSafeMapProps> = ({
     interactivePin,
     onSelectShelter,
     onSelectIncident,
+    profile,
   ]);
 
   const handleZoomIn = () => mapRef.current?.zoomIn();

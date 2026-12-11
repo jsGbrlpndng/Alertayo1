@@ -20,7 +20,9 @@ import {
 import { AppMark } from '../brand/AppMark';
 import { AtmosphericBackdrop } from '../atmosphere/AtmosphericBackdrop';
 import { QuickGuideSheet } from '../accessibility/QuickGuideSheet';
+import { BarangaySwitcher } from '../barangay/BarangaySwitcher';
 import { getCopy } from '../../data/i18n';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 
 interface ResidentShellProps {
@@ -54,7 +56,8 @@ export const ResidentShell: React.FC<ResidentShellProps> = ({
     dismissToast,
   } = useAlertayoStore();
 
-  const t = getCopy(lang);
+  const barangay = useActiveBarangay();
+  const t = getCopy(lang, barangay);
   const activeAlertLevel = calmMode ? 'normal' : advisory.level;
   const isHomeOrReport = location.pathname === '/' || location.pathname === '/report';
 
@@ -94,23 +97,31 @@ export const ResidentShell: React.FC<ResidentShellProps> = ({
           DESKTOP TOP LIQUID GLASS HEADER (Exact Penpot 1440px Spec)
           ================================================================ */}
       <header className="relative z-30 mx-auto hidden w-full max-w-[1440px] items-center justify-between px-12 pt-[26px] pb-2 lg:flex">
-        {/* Left Brand Lockup */}
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="btn-tactile flex items-center gap-3 text-left focus:outline-none"
-        >
-          <AppMark size={40} />
+        {/* Left Brand Lockup + Barangay Switcher */}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            aria-label="ALERTAYO Home"
+            className="btn-tactile focus:outline-none"
+          >
+            <AppMark size={40} />
+          </button>
           <div>
-            <div className="font-display text-[19px] font-bold leading-tight tracking-[-0.02em] text-white">
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="btn-tactile block font-display text-[19px] font-bold leading-tight tracking-[-0.02em] text-white focus:outline-none"
+            >
               ALERTAYO
-            </div>
-            <div className="mt-0.5 flex items-center gap-1 text-[11px] font-normal text-[#e0f2fe]">
-              <MapPin className="h-3 w-3 shrink-0" strokeWidth={1.6} />
-              <span>{t.locationFull}</span>
-            </div>
+            </button>
+            <BarangaySwitcher
+              tone="header"
+              full
+              className="mt-0.5 text-[11px] font-normal text-[#e0f2fe]"
+            />
           </div>
-        </button>
+        </div>
 
         {/* Center Floating Glass Navigation Pill Bar (Penpot 616x48px) */}
         <nav
@@ -228,11 +239,11 @@ export const ResidentShell: React.FC<ResidentShellProps> = ({
           )}
         </button>
 
-        {/* Center: Location Pill Text */}
-        <div className="flex items-center gap-1 text-[13px] font-medium text-white drop-shadow-xs">
-          <MapPin className="h-3.5 w-3.5 opacity-90" strokeWidth={1.6} />
-          <span>{t.locationShort}</span>
-        </div>
+        {/* Center: Barangay Switcher Pill */}
+        <BarangaySwitcher
+          tone="header"
+          className="text-[13px] font-medium text-white drop-shadow-xs"
+        />
 
         {/* Right: EN/FIL, A+, Dark Mode Pills (Matching Penpot 36x34px pill rhythm) */}
         <div className="flex items-center gap-1.5">

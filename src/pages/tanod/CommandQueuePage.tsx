@@ -3,12 +3,14 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { m } from 'motion/react';
 import { ChevronDown, Filter, Plus } from 'lucide-react';
 import { ResponderShell } from '../../components/layout/ResponderShell';
+import { purokShortName } from '../../data/barangays';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 import type { IncidentRecord, IncidentStatus, UrgencyLevel } from '../../types/domain';
 
-const RiversideSafeMap = lazy(() =>
-  import('../../components/map/RiversideSafeMap').then((mod) => ({
-    default: mod.RiversideSafeMap,
+const BarangaySafeMap = lazy(() =>
+  import('../../components/map/BarangaySafeMap').then((mod) => ({
+    default: mod.BarangaySafeMap,
   })),
 );
 
@@ -35,6 +37,8 @@ export const CommandQueuePage: React.FC = () => {
   const location = useLocation();
   const portalPrefix = location.pathname.startsWith('/bdrrmc') ? '/bdrrmc' : '/barangay';
   const { lang, incidents, shelters, safeRoutes, theme } = useAlertayoStore();
+  const barangay = useActiveBarangay();
+  const impassableRoute = safeRoutes.find((r) => r.status === 'impassable');
   const isFil = lang === 'fil';
 
   const [statusFilter, setStatusFilter] = useState<'all' | IncidentStatus>('all');
@@ -268,7 +272,7 @@ export const CommandQueuePage: React.FC = () => {
                   className="h-[34px] w-full appearance-none rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] pl-3 pr-8 text-[11px] font-semibold text-[var(--color-text-primary)] focus:outline-none"
                 >
                   <option value="all">{isFil ? 'Lahat ng Purok' : 'All Puroks'}</option>
-                  {['Purok 1', 'Purok 2', 'Purok 3', 'Purok 4', 'Purok 5', 'Purok 6'].map((p) => (
+                  {barangay.puroks.map((x) => purokShortName(barangay, x.code)).map((p) => (
                     <option key={p} value={p}>
                       {p}
                     </option>
@@ -408,7 +412,7 @@ export const CommandQueuePage: React.FC = () => {
                 {passableRoutes} / {safeRoutes.length}
               </span>
               <span className="text-[12px] font-semibold text-[var(--color-success)]">
-                Alley 3 Flooded
+                {impassableRoute ? `${impassableRoute.shortName} Flooded` : 'All Passable'}
               </span>
             </div>
           </button>
@@ -494,7 +498,7 @@ export const CommandQueuePage: React.FC = () => {
                     className="h-[32px] appearance-none rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] pl-3 pr-8 text-[11.5px] font-semibold text-[var(--color-text-primary)] focus:outline-none"
                   >
                     <option value="all">All Puroks</option>
-                    {['Purok 1', 'Purok 2', 'Purok 3', 'Purok 4', 'Purok 5', 'Purok 6'].map((p) => (
+                    {barangay.puroks.map((x) => purokShortName(barangay, x.code)).map((p) => (
                       <option key={p} value={p}>
                         {p}
                       </option>
@@ -625,7 +629,7 @@ export const CommandQueuePage: React.FC = () => {
                     </div>
                   }
                 >
-                  <RiversideSafeMap
+                  <BarangaySafeMap
                     shelters={shelters}
                     routes={safeRoutes}
                     incidents={incidents}

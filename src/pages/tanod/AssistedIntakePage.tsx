@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { Check, ChevronDown, Printer, RotateCcw } from 'lucide-react';
 import { ResponderShell } from '../../components/layout/ResponderShell';
+import { purokShortName } from '../../data/barangays';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 import type { IncidentCategory, PriorityFlag, UrgencyLevel } from '../../types/domain';
 
@@ -115,13 +117,24 @@ function IntakeDropdown<T extends string>({
 }
 
 export const AssistedIntakePage: React.FC = () => {
-  const { incidents, createAssistedIntake } = useAlertayoStore();
+  const { incidents, createAssistedIntake, staffUser } = useAlertayoStore();
+  const barangay = useActiveBarangay();
+  const officerName = staffUser?.name ?? barangay.staff.tanodName;
+  const officerBadge = staffUser?.badgeCode ?? barangay.staff.tanodBadge;
+  /* "Kenneth Delicano" → "K. Delicano" */
+  const officerWords = officerName.split(/\s+/);
+  const officerShort =
+    officerWords.length > 1
+      ? `${officerWords[0][0]}. ${officerWords[officerWords.length - 1]}`
+      : officerName;
 
   const [channel, setChannel] = useState<IntakeChannel>('Walk-In (Assisted)');
-  const [residentName, setResidentName] = useState('Lolo Ernesto Reyes');
+  const [residentName, setResidentName] = useState('David Kristian Vallejera');
   const [residentPhone, setResidentPhone] = useState('');
-  const [purok, setPurok] = useState('Purok 2');
-  const [landmark, setLandmark] = useState('Near Purok 2 Chapel Sari-Sari Store');
+  const [purok, setPurok] = useState(() =>
+    purokShortName(barangay, barangay.puroks[1]?.code ?? barangay.puroks[0]?.code ?? 'P1'),
+  );
+  const [landmark, setLandmark] = useState('Near the chapel sari-sari store');
   const [category, setCategory] = useState<IncidentCategory>('rescue');
   const [urgency, setUrgency] = useState<UrgencyLevel>('high');
   const [priorityFlags, setPriorityFlags] = useState<PriorityFlag[]>(['senior', 'pwd']);
@@ -224,7 +237,7 @@ export const AssistedIntakePage: React.FC = () => {
             required
             value={residentName}
             onChange={(e) => setResidentName(e.target.value)}
-            placeholder="Lolo Ernesto Reyes (No Smartphone)"
+            placeholder="Resident full name (no smartphone)"
             aria-label="Resident Full Name"
             className="h-[44px] w-full rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] px-3.5 text-[12.5px] font-medium text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30"
           />
@@ -236,9 +249,10 @@ export const AssistedIntakePage: React.FC = () => {
               onChange={setPurok}
               ariaLabel="Purok"
               size="mobile"
-              options={['Purok 1', 'Purok 2', 'Purok 3', 'Purok 4', 'Purok 5', 'Purok 6'].map(
-                (p) => ({ value: p, label: p }),
-              )}
+              options={barangay.puroks.map((x) => {
+                const p = purokShortName(barangay, x.code);
+                return { value: p, label: p };
+              })}
             />
             <input
               type="text"
@@ -314,7 +328,7 @@ export const AssistedIntakePage: React.FC = () => {
               className="h-4 w-4 rounded accent-[#0f2d4a]"
             />
             <span className="text-[12px] font-medium text-[var(--color-text-primary)]">
-              Pre-Verify (Witnessed by Tanod A. Daan)
+              Pre-Verify (Witnessed by Tanod {officerShort})
             </span>
           </label>
 
@@ -384,7 +398,7 @@ export const AssistedIntakePage: React.FC = () => {
                 30-Second Walk-In &amp; Phone-In Encoding
               </h2>
               <p className="mt-1 text-[12.5px] text-[var(--color-text-muted)]">
-                Auto-stamped to Officer Albert Daan (TANOD-01) • Phone optional for walk-ins
+                Auto-stamped to Officer {officerName} ({officerBadge}) • Phone optional for walk-ins
               </p>
             </div>
 
@@ -416,7 +430,7 @@ export const AssistedIntakePage: React.FC = () => {
                 required
                 value={residentName}
                 onChange={(e) => setResidentName(e.target.value)}
-                placeholder="Lolo Ernesto Reyes"
+                placeholder="Resident full name"
                 className="h-[48px] rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-input)] px-4 text-[14px] font-medium text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[#1d4ed8]/30"
               />
               <input
@@ -435,9 +449,10 @@ export const AssistedIntakePage: React.FC = () => {
                 onChange={setPurok}
                 ariaLabel="Purok"
                 size="desktop"
-                options={['Purok 1', 'Purok 2', 'Purok 3', 'Purok 4', 'Purok 5', 'Purok 6'].map(
-                  (p) => ({ value: p, label: `${p} — Riverside` }),
-                )}
+                options={barangay.puroks.map((x) => ({
+                  value: purokShortName(barangay, x.code),
+                  label: x.label,
+                }))}
               />
               <input
                 type="text"

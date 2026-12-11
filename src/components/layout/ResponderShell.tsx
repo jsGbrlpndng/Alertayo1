@@ -12,6 +12,9 @@ import {
   X,
 } from 'lucide-react';
 import { AppMark } from '../brand/AppMark';
+import { BarangaySwitcher } from '../barangay/BarangaySwitcher';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
+import { getIncidentSpotlight } from '../../utils/incidentSpotlight';
 import { AtmosphericBackdrop } from '../atmosphere/AtmosphericBackdrop';
 import { QuickGuideSheet } from '../accessibility/QuickGuideSheet';
 import {
@@ -54,6 +57,9 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
     dismissToast,
   } = useAlertayoStore();
 
+  const barangay = useActiveBarangay();
+  const shellIncidents = useAlertayoStore((st) => st.incidents);
+  const focusCode = getIncidentSpotlight(shellIncidents).focus?.trackingCode ?? '';
   const isSysAdminRoute = location.pathname.startsWith('/admin');
   const isCdrrmoRoute = location.pathname.startsWith('/cdrrmo');
   const isBdrrmcRoute = location.pathname.startsWith('/bdrrmc');
@@ -82,8 +88,8 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
       : isCdrrmo
         ? 'City Operations Hub • 27 Brgys'
         : isAdmin
-          ? 'Brgy. Riverside • Advisories'
-          : 'Tanod • Brgy. Riverside');
+          ? `${barangay.shortLabel} • Advisories`
+          : `Tanod • ${barangay.shortLabel}`);
 
   const isFil = lang === 'fil';
 
@@ -96,7 +102,7 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
         },
         {
           to: '/admin/master',
-          label: isFil ? 'Mga Shelter at Mapa' : 'Shelters & GeoJSON',
+          label: isFil ? 'Mga Shelter at Mapa' : 'Shelters & Maps',
           isActive: location.pathname === '/admin/master',
         },
         {
@@ -146,7 +152,7 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
               isActive: location.pathname === '/bdrrmc/dashboard',
             },
             {
-              to: '/bdrrmc/incidents/ALR-2026-0102',
+              to: `/bdrrmc/incidents/${focusCode}`,
               label: isFil ? 'Suriin at Magpadala' : 'Verify & Dispatch',
               isActive: location.pathname.startsWith('/bdrrmc/incidents'),
             },
@@ -178,7 +184,7 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
               isActive: location.pathname === '/barangay/dashboard',
             },
             {
-              to: '/barangay/incidents/ALR-2026-0102',
+              to: `/barangay/incidents/${focusCode}`,
               label: isFil ? 'Suriin at Magpadala' : 'Verify & Dispatch',
               isActive: location.pathname.startsWith('/barangay/incidents'),
             },
@@ -277,7 +283,7 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
               isActive: location.pathname === '/barangay/dashboard',
             },
             {
-              to: '/barangay/incidents/ALR-2026-0102',
+              to: `/barangay/incidents/${focusCode}`,
               label: isFil ? 'Suriin' : 'Verify',
               isActive: location.pathname.startsWith('/barangay/incidents'),
             },
@@ -355,7 +361,7 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
               <span className="truncate text-[10.5px] font-normal text-[#e0f2fe]">
                 {effectiveMobileSubline
                   .replace(/^City EOC • /, '')
-                  .replace(/^Brgy\. Riverside • /, '')}
+                  .replace(`${barangay.shortLabel} • `, '')}
               </span>
             </div>
           </div>
@@ -455,6 +461,11 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
               </div>
             </button>
 
+            {/* Barangay scope: city roles can switch, barangay staff are locked */}
+            <div className="mt-1 px-2 text-[11px] font-semibold text-[var(--color-text-secondary)]">
+              <BarangaySwitcher tone="surface" full locked={!(isSysAdmin || isCdrrmo)} />
+            </div>
+
             {/* Navigation Pills (Exact Penpot 192x42 r=16) */}
             <nav aria-label="Responder navigation" className="mt-7 space-y-2">
               {desktopSidebarItems.map((item) => {
@@ -486,15 +497,15 @@ export const ResponderShell: React.FC<ResponderShellProps> = ({
           {/* Bottom User Profile Card (Exact Penpot 192x96 r=22) */}
           <div className="rounded-[22px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4">
             <div className="font-display text-[14px] font-semibold text-[var(--color-text-primary)]">
-              {isSysAdmin ? 'SysAdmin' : isCdrrmo ? 'CDRRMO Coord.' : user.name}
+              {user.name}
             </div>
             <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
               {isSysAdmin
-                ? 'San Pedro LGU • MFA'
+                ? 'San Pedro LGU • 2-Step Verified'
                 : isCdrrmo
-                  ? 'San Pedro City • MFA'
+                  ? 'San Pedro City • 2-Step Verified'
                   : isAdmin
-                    ? 'Brgy. Riverside • MFA'
+                    ? `${barangay.shortLabel} • 2-Step Verified`
                     : `${user.roleLabel} • ${user.barangayName}`}
             </div>
             <div className="mt-3 flex items-center justify-between">

@@ -62,6 +62,7 @@ export const SanPedroCityMap: React.FC<SanPedroCityMapProps> = ({
       zoomControl: true,
       attributionControl: true,
     });
+    map.attributionControl?.setPrefix(false);
 
     const group = L.layerGroup().addTo(map);
     mapRef.current = map;
@@ -81,7 +82,7 @@ export const SanPedroCityMap: React.FC<SanPedroCityMapProps> = ({
     };
   }, []);
 
-  /* Clean watermark-free OpenStreetMap tiles (matching RiversideSafeMap & PWA cache) */
+  /* Clean watermark-free OpenStreetMap tiles (matching BarangaySafeMap & PWA cache) */
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;

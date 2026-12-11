@@ -93,6 +93,8 @@ export interface IncidentRecord {
  */
 export interface PublicIncidentView {
   trackingCode: string;
+  /** Barangay that owns the report, e.g. "Barangay Cuyab". */
+  barangayName?: string;
   mirroredFromCode?: string;
   categoryLabel: string;
   purok: string;
@@ -106,6 +108,8 @@ export interface PublicIncidentView {
 
 export interface OfflineQueuedReport {
   localCode: string;
+  /** Barangay the resident was reporting for (defaults to the active barangay). */
+  barangayId?: string;
   createdAt: string;
   category: IncidentCategory;
   categoryLabel: string;
@@ -137,6 +141,15 @@ export interface Shelter {
   lat: number;
   lng: number;
   note?: string;
+  /** Street address of the real-world site, when verified. */
+  address?: string;
+  /** Public source that confirms this site is a designated evacuation area. */
+  source?: DataSource;
+}
+
+export interface DataSource {
+  label: string;
+  url: string;
 }
 
 export interface SafeRoute {
@@ -241,6 +254,8 @@ export interface CityBarangayRollup {
   id: string;
   name: string;
   corridor: string;
+  lat?: number;
+  lng?: number;
   isLivePilot?: boolean;
   alertLevel: 'orange' | 'yellow' | 'red' | 'info';
   evacuees: number;
@@ -335,4 +350,103 @@ export interface ToastMessage {
   subtitle?: string;
   undoLabel?: string;
   onUndo?: () => void;
+}
+
+/* ===========================================================================
+   MULTI-BARANGAY SUPPORT
+   Every barangay the system covers is described by one BarangayProfile.
+   Add a new barangay by creating a profile in src/data/barangays/ and
+   registering it in src/data/barangays/index.ts.
+   =========================================================================== */
+
+export interface FloodZonePolygon {
+  id: string;
+  name: string;
+  risk: 'high' | 'moderate' | 'low';
+  coordinates: [number, number][];
+}
+
+export interface PurokOption {
+  /** Short code used in filters & advisories, e.g. "P1". */
+  code: string;
+  /** Human label, e.g. "Purok 1". */
+  label: string;
+}
+
+export interface BarangayWaterway {
+  nameEn: string;
+  nameFil: string;
+  /** Label of the monitoring gauge shown on the home page. */
+  gaugeLabel: string;
+  /** One or more polylines ([lat, lng]) drawn on the map. */
+  paths: [number, number][][];
+}
+
+/** Per-barangay operational state that the barangay portals mutate. */
+export interface BarangayOpsState {
+  advisory: Advisory;
+  advisoryFeed: AdvisoryFeedItem[];
+  roadAuditLogs: RoadAuditEntry[];
+  shelters: Shelter[];
+  safeRoutes: SafeRoute[];
+  incidents: IncidentRecord[];
+  reliefStock: ReliefStockItem[];
+  reliefStockByShelter: Record<string, ReliefStockItem[]>;
+  reliefDistributions: ReliefDistributionEntry[];
+}
+
+export interface BarangayProfile {
+  id: string;
+  /** PSA Philippine Standard Geographic Code, if known. */
+  psgc?: string;
+  /** Bare name, e.g. "Cuyab". */
+  name: string;
+  /** e.g. "Brgy. Cuyab". */
+  shortLabel: string;
+  /** e.g. "Brgy. Cuyab, San Pedro". */
+  fullLabel: string;
+  /** e.g. "Barangay Cuyab". */
+  officialName: string;
+  /** primary = default focus of the system; live = fully supported. */
+  coverage: 'primary' | 'live';
+  corridor: string;
+  bdrrmcName: string;
+  deskName: string;
+  smsSender: string;
+  emailDomain: string;
+  map: {
+    center: [number, number];
+    bounds: [[number, number], [number, number]];
+    /** Administrative boundary polygon ([lat, lng]). */
+    boundary?: [number, number][];
+    /** Default "you are here" reference pin. */
+    defaultPin: [number, number];
+    attribution: string;
+  };
+  waterway: BarangayWaterway;
+  hazardZones: FloodZonePolygon[];
+  puroks: PurokOption[];
+  /** Puroks pre-selected in advisory filters. */
+  defaultPuroks: string[];
+  primaryRouteName: string;
+  /** Barangay desk hotline. Omit until the number is verified. */
+  hotline?: EmergencyHotline;
+  population?: { count: number; year: number; source: DataSource };
+  /** Demo staff personas used by the role sign-in shortcuts. */
+  staff: {
+    tanodName: string;
+    tanodBadge: string;
+    adminName: string;
+    adminBadge: string;
+  };
+  sampleReportDescription: string;
+  advisoryTemplates: AdvisoryTemplate[];
+  seed: BarangayOpsState;
+  offlineQueueSeed: OfflineQueuedReport[];
+  /** Provenance notes shown to staff (what is verified vs. simulated). */
+  dataNotes: {
+    verified: string[];
+    simulated: string[];
+    sources: DataSource[];
+  };
 }

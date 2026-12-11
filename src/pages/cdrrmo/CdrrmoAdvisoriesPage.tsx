@@ -26,13 +26,13 @@ const CITY_DIRECTIVES: CityDirectivePreset[] = [
     id: 'city-orange',
     code: 'Bulletin #4',
     title: 'Orange Lakeshore Warning',
-    scope: 'San Isidro River & Lakeshore',
+    scope: 'Rivers & Laguna de Bay Lakeshore',
     level: 'orange',
     rainfallTag: '24mm • ORANGE CITY WARNING',
     messageEn:
-      'San Pedro CDRRMO Bulletin #4: Orange Rainfall Warning (15–30mm/hr) along San Isidro River & Laguna de Bay lakeshore barangays. Pre-emptive evacuation advised for seniors, PWDs, and riverbank households.',
+      'San Pedro CDRRMO Bulletin #4: Orange Rainfall Warning (15–30mm/hr) along riverbank (Tunasan, San Pedro, San Isidro) & Laguna de Bay lakeshore barangays. Pre-emptive evacuation advised for seniors, PWDs, and riverbank households.',
     messageFil:
-      'San Pedro CDRRMO Abiso #4: Orange Rainfall Warning (15–30mm/hr) sa Ilog San Isidro at mga barangay sa tabi ng lawa. Pinapayuhan ang maagang paglikas ng mga senior, PWD, at nasa tabing-ilog.',
+      'San Pedro CDRRMO Abiso #4: Orange Rainfall Warning (15–30mm/hr) sa mga barangay sa tabing-ilog at tabi ng lawa. Pinapayuhan ang maagang paglikas ng mga senior, PWD, at nasa tabing-ilog.',
   },
   {
     id: 'city-red',
@@ -42,9 +42,9 @@ const CITY_DIRECTIVES: CityDirectivePreset[] = [
     level: 'red',
     rainfallTag: '38mm • RED CITY WARNING',
     messageEn:
-      'RED WARNING (>30mm/hr): Severe flooding across San Isidro River & lakeshore zones. All low-lying residents in Riverside, Landayan, and Cuyab must evacuate immediately to designated city shelters.',
+      'RED WARNING (>30mm/hr): Severe flooding across riverbank & lakeshore zones. All low-lying residents in Cuyab, Riverside, and Landayan must evacuate immediately to designated city shelters.',
     messageFil:
-      'RED WARNING (>30mm/hr): Malubhang pagbaha sa Ilog San Isidro at mga tabing-lawa. Lahat ng nasa mababang lugar sa Riverside, Landayan, at Cuyab ay lumikas na agad sa evacuation center.',
+      'RED WARNING (>30mm/hr): Malubhang pagbaha sa mga tabing-ilog at tabing-lawa. Lahat ng nasa mababang lugar sa Cuyab, Riverside, at Landayan ay lumikas na agad sa evacuation center.',
   },
   {
     id: 'city-yellow',
@@ -66,7 +66,7 @@ const CITY_DIRECTIVES: CityDirectivePreset[] = [
     level: 'normal',
     rainfallTag: 'ALL-CLEAR • SAN PEDRO CITY',
     messageEn:
-      'San Pedro CDRRMO All-Clear: Rainfall has subsided and San Isidro River is receding steadily. Returning families must inspect home electrical panels before restoring power.',
+      'San Pedro CDRRMO All-Clear: Rainfall has subsided and river levels are receding steadily. Returning families must inspect home electrical panels before restoring power.',
     messageFil:
       'San Pedro CDRRMO All-Clear: Tumila na ang malakas na ulan at bumababa na ang tubig. Suriin muna ang linya ng kuryente bago buksan ang main switch.',
   },
@@ -127,7 +127,7 @@ export const CdrrmoAdvisoriesPage: React.FC = () => {
       tag: 'Read-Only',
       locked: true,
       summary:
-        'Official PAGASA weather advisory: 15–30 mm/hr rainfall forecast over Laguna & San Isidro River basin.',
+        'Official PAGASA weather advisory: 15–30 mm/hr rainfall forecast over Laguna & the San Pedro river basins.',
     },
   ];
 
@@ -295,7 +295,7 @@ export const CdrrmoAdvisoriesPage: React.FC = () => {
                   Official Bulletin Copy ({previewLang === 'en' ? 'English' : 'Filipino'})
                 </label>
                 <span className="text-[10.5px] font-medium text-[#1d4ed8] dark:text-[#60a5fa]">
-                  Syncs to Public Home &amp; 27 Brgys
+                  Shows on residents' home page in all 27 barangays
                 </span>
               </div>
               <textarea
@@ -331,7 +331,7 @@ export const CdrrmoAdvisoriesPage: React.FC = () => {
                 PAGASA &amp; City Timeline
               </h2>
               <span className="rounded-full bg-[var(--color-success-soft)] px-2.5 py-1 text-[10.5px] font-semibold text-[var(--color-success)]">
-                Sync Live
+                Live
               </span>
             </div>
             <p className="mt-1 text-[11.5px] text-[var(--color-text-muted)]">

@@ -3,36 +3,30 @@ import { CheckCircle2, Download, FileSpreadsheet, Printer, ShieldCheck } from 'l
 import { ResponderShell } from '../../components/layout/ResponderShell';
 import { CITY_BARANGAYS } from '../../data/seedData';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
+import { useLiveBarangaySummaries } from '../../hooks/useActiveBarangay';
 import {
   buildAnonymizedSitRepCsv,
   triggerSitRepCsvDownload,
 } from '../../utils/exportSitRep';
 
 export const CdrrmoSitRepPage: React.FC = () => {
-  const {
-    advisory,
-    shelters,
-    safeRoutes,
-    incidents,
-    reliefStock,
-    augmentationRequests,
-    auditLogs,
-    recordSitRepExport,
-  } = useAlertayoStore();
+  const { advisory, augmentationRequests, auditLogs, recordSitRepExport } = useAlertayoStore();
+  const liveBarangays = useLiveBarangaySummaries();
 
-  const riversideOcc = shelters.reduce((sum, s) => sum + s.occupancy, 0);
-  const riversideCap = shelters.reduce((sum, s) => sum + s.capacity, 0);
+  const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((acc, x) => acc + f(x), 0);
   const totalCityEvacuees =
-    riversideOcc + CITY_BARANGAYS.reduce((sum, b) => sum + b.evacuees, 0);
+    sum(liveBarangays, (b) => b.evacuees) + sum(CITY_BARANGAYS, (b) => b.evacuees);
   const totalCityCap =
-    riversideCap +
-    CITY_BARANGAYS.filter((b) => b.evacuees > 0).reduce(
-      (sum, b) => sum + b.capacity,
-      0,
+    sum(liveBarangays, (b) => b.capacity) +
+    sum(
+      CITY_BARANGAYS.filter((b) => b.evacuees > 0),
+      (b) => b.capacity,
     );
   const cityEvacPct = Math.round((totalCityEvacuees / Math.max(1, totalCityCap)) * 100);
 
-  const activeIncidents = incidents.filter((i) => !i.mergedIntoCode);
+  const activeIncidents = liveBarangays.flatMap((b) =>
+    b.ops.incidents.filter((i) => !i.mergedIntoCode),
+  );
   const critCount =
     activeIncidents.filter((i) => i.urgency === 'high' && i.status !== 'resolved')
       .length + 1;
@@ -41,13 +35,9 @@ export const CdrrmoSitRepPage: React.FC = () => {
   ).length;
   const resolvedCount = activeIncidents.filter((i) => i.status === 'resolved').length;
 
-  const waterCritical = reliefStock.some(
-    (item) => item.id === 'rs-water' && item.status === 'critical',
-  );
   const openAugCount = augmentationRequests.filter((r) => r.status !== 'Delivered').length;
-  const closedRoads =
-    safeRoutes.filter((r) => r.status === 'impassable').length + 2;
-  const openShelters = shelters.filter((s) => s.status !== 'full').length + 4;
+  const closedRoads = sum(liveBarangays, (b) => b.impassableRoutes) + 2;
+  const openShelters = sum(liveBarangays, (b) => b.openShelters) + 3;
 
   const exportHistory = auditLogs
     .filter((entry) => entry.action === 'SITREP_EXPORTED')
@@ -57,9 +47,7 @@ export const CdrrmoSitRepPage: React.FC = () => {
   const handleDownloadCsv = () => {
     const csv = buildAnonymizedSitRepCsv({
       advisory,
-      shelters,
-      safeRoutes,
-      incidents,
+      liveBarangays,
       augmentationRequests,
       cityBarangays: CITY_BARANGAYS,
     });
@@ -92,7 +80,7 @@ export const CdrrmoSitRepPage: React.FC = () => {
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--color-border-subtle)] pb-5">
             <div>
               <div className="text-[11px] font-bold tracking-wider text-[#1d4ed8] uppercase dark:text-[#60a5fa]">
-                Official LGU Filing Preview • AC-10
+                Official LGU Filing Preview
               </div>
               <h2 className="mt-1 font-display text-[20px] font-bold text-[var(--color-text-primary)] lg:text-[22px]">
                 CITY SITUATION REPORT #04
@@ -103,7 +91,7 @@ export const CdrrmoSitRepPage: React.FC = () => {
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-success-soft)] px-3.5 py-1.5 text-[11px] font-semibold text-[var(--color-success)]">
               <ShieldCheck className="h-3.5 w-3.5" />
-              RA 10173 Anonymized
+              Personal Details Removed (RA 10173)
             </span>
           </div>
 
@@ -146,7 +134,7 @@ export const CdrrmoSitRepPage: React.FC = () => {
           {/* Anonymized Incident Breakdown */}
           <div className="mt-6">
             <h2 className="font-display text-[14.5px] font-semibold text-[var(--color-text-primary)]">
-              Section 1 — Anonymized Incident Breakdown (Zero PII)
+              Section 1 — Incident Breakdown (No Personal Details)
             </h2>
             <div className="mt-3 grid grid-cols-3 gap-3">
               <div className="rounded-[16px] border border-[#b91c1c]/40 bg-[var(--color-surface-subtle)] p-3.5">
@@ -182,15 +170,20 @@ export const CdrrmoSitRepPage: React.FC = () => {
               Section 2 — Barangay Shelter &amp; Augmentation Summary
             </h2>
             <div className="mt-3 space-y-2">
-              <div className="flex items-center justify-between gap-2 rounded-[14px] border border-[#b45309]/70 bg-[var(--color-surface-subtle)] px-4 py-3 text-[12.5px]">
-                <span className="font-semibold text-[var(--color-text-primary)]">
-                  Brgy. Riverside (Live Pilot)
-                </span>
-                <span className="font-medium text-[var(--color-text-secondary)] tabular-nums">
-                  {riversideOcc} / {riversideCap} •{' '}
-                  {waterCritical ? 'Water Critical' : 'Water Adequate'}
-                </span>
-              </div>
+              {liveBarangays.map((b) => (
+                <div
+                  key={b.profile.id}
+                  className="flex items-center justify-between gap-2 rounded-[14px] border border-[#b45309]/70 bg-[var(--color-surface-subtle)] px-4 py-3 text-[12.5px]"
+                >
+                  <span className="font-semibold text-[var(--color-text-primary)]">
+                    {b.profile.shortLabel} (Live{b.profile.coverage === 'primary' ? ' • Primary' : ''})
+                  </span>
+                  <span className="font-medium text-[var(--color-text-secondary)] tabular-nums">
+                    {b.evacuees} / {b.capacity} •{' '}
+                    {b.waterCritical ? 'Water Critical' : 'Water Adequate'}
+                  </span>
+                </div>
+              ))}
               {CITY_BARANGAYS.map((b) => (
                 <div
                   key={b.id}
@@ -217,20 +210,20 @@ export const CdrrmoSitRepPage: React.FC = () => {
               </div>
               <div>
                 <h2 className="font-display text-[17px] font-semibold text-[var(--color-text-primary)]">
-                  RA 10173 PII Isolation Gate
+                  Privacy Check Before Download (RA 10173)
                 </h2>
                 <p className="text-[11.5px] text-[var(--color-text-muted)]">
-                  Pre-export compliance verification
+                  Checked before every download
                 </p>
               </div>
             </div>
 
             <ul className="mt-4 space-y-2.5 rounded-[20px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4 text-[12px]">
               {[
-                'Reporter names strictly stripped (0 fields)',
-                'Mobile / phone numbers excluded (0 fields)',
-                'House-level street addresses masked to Purok',
-                'Uploaded incident photos omitted from SitRep',
+                'Reporter names removed',
+                'Phone numbers removed',
+                'House addresses shown only as purok',
+                'Incident photos not included',
               ].map((line) => (
                 <li
                   key={line}
@@ -249,7 +242,7 @@ export const CdrrmoSitRepPage: React.FC = () => {
                 className="btn-tactile flex h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#15803d] text-[13.5px] font-semibold text-white hover:bg-[#166534]"
               >
                 <Download className="h-4 w-4" />
-                <span>Download SitRep (.CSV)</span>
+                <span>Download SitRep (Spreadsheet)</span>
               </button>
               <button
                 type="button"
@@ -257,11 +250,11 @@ export const CdrrmoSitRepPage: React.FC = () => {
                 className="btn-tactile flex h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#0f2d4a] text-[13.5px] font-semibold text-white hover:bg-[#163a5f] dark:bg-white dark:text-[#0f172a] dark:hover:bg-white/90"
               >
                 <Printer className="h-4 w-4" />
-                <span>Print Official SitRep (.PDF)</span>
+                <span>Print Official SitRep</span>
               </button>
             </div>
             <p className="mt-3 text-center text-[11.5px] text-[var(--color-text-muted)]">
-              Pending Augmentation Requests: {openAugCount} • RFC-4180 CSV
+              Pending Augmentation Requests: {openAugCount}
             </p>
           </section>
 
@@ -271,7 +264,7 @@ export const CdrrmoSitRepPage: React.FC = () => {
             </h2>
             {exportHistory.length === 0 ? (
               <p className="mt-3 rounded-[16px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] p-4 text-[12px] text-[var(--color-text-muted)]">
-                No exports triggered in this session yet. Click Download CSV or Print PDF above to log an official filing entry.
+                No SitRep downloaded or printed yet. Use the buttons above to file an official copy.
               </p>
             ) : (
               <ul className="mt-3 space-y-2.5">

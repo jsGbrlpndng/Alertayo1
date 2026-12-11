@@ -3,10 +3,12 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { ResponderShell } from '../../components/layout/ResponderShell';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
+import { useActiveBarangay } from '../../hooks/useActiveBarangay';
+import { getIncidentSpotlight, shortCode } from '../../utils/incidentSpotlight';
 
-const RiversideSafeMap = lazy(() =>
-  import('../../components/map/RiversideSafeMap').then((mod) => ({
-    default: mod.RiversideSafeMap,
+const BarangaySafeMap = lazy(() =>
+  import('../../components/map/BarangaySafeMap').then((mod) => ({
+    default: mod.BarangaySafeMap,
   })),
 );
 
@@ -21,7 +23,21 @@ export const ResponderMapPage: React.FC = () => {
   const [showClusters, setShowClusters] = useState(true);
   const [showShelters, setShowShelters] = useState(true);
   const [showRoutes, setShowRoutes] = useState(true);
-  const [selectedCode, setSelectedCode] = useState('ALR-2026-0102');
+  const barangay = useActiveBarangay();
+  const spotlight = getIncidentSpotlight(incidents);
+  const [selectedCode, setSelectedCode] = useState(spotlight.focus?.trackingCode ?? '');
+  const criticalCode = spotlight.critical?.trackingCode ?? '';
+  const clusterCode = spotlight.cluster?.trackingCode ?? '';
+  const clusterTitle = spotlight.cluster
+    ? `${clusterCode} + ${shortCode(spotlight.cluster.duplicateCandidateCode)}`
+    : 'No duplicate clusters';
+  const clusterSub = spotlight.cluster
+    ? `${spotlight.cluster.landmark} • ${spotlight.cluster.categoryLabel}`
+    : 'All reports unique';
+  const criticalSub = spotlight.critical
+    ? `${spotlight.critical.landmark} • ${spotlight.critical.priorityFlags.join(' + ') || spotlight.critical.categoryLabel}`
+    : 'No unverified critical reports';
+  const primaryRoute = safeRoutes.find((r) => r.id === shelters[0]?.recommendedRouteId);
 
   const activeIncidents = incidents.filter((i) => !i.mergedIntoCode && !i.isFalseReport);
   const clusterCount = activeIncidents.filter((i) => Boolean(i.duplicateCandidateCode)).length;
@@ -84,7 +100,7 @@ export const ResponderMapPage: React.FC = () => {
               </div>
             }
           >
-            <RiversideSafeMap
+            <BarangaySafeMap
               shelters={shelters}
               routes={safeRoutes}
               incidents={activeIncidents}
@@ -103,15 +119,15 @@ export const ResponderMapPage: React.FC = () => {
         {/* Active Map Alerts Bottom Glass Card (Exact Penpot 346x276 r=28) */}
         <section className="liquid-glass-card mt-3.5 rounded-[28px] p-5">
           <h2 className="font-display text-[15px] font-semibold text-[var(--color-text-primary)]">
-            Active Map Alerts (Brgy. Riverside)
+            Active Map Alerts ({barangay.shortLabel})
           </h2>
 
           <div className="mt-3.5 space-y-3">
             <button
               type="button"
-              onClick={() => setSelectedCode('ALR-2026-0101')}
+              onClick={() => setSelectedCode(criticalCode)}
               className={`btn-tactile flex w-full items-start gap-2.5 rounded-[14px] p-2 text-left ${
-                selectedCode === 'ALR-2026-0101'
+                selectedCode === criticalCode
                   ? 'bg-[var(--color-danger-soft)]'
                   : ''
               }`}
@@ -119,19 +135,19 @@ export const ResponderMapPage: React.FC = () => {
               <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-[#dc2626]" />
               <div>
                 <div className="font-display text-[13px] font-semibold text-[var(--color-text-primary)]">
-                  ALR-2026-0101 • Critical Rescue
+                  {criticalCode || '—'} • Critical Rescue
                 </div>
                 <div className="text-[11.5px] text-[var(--color-text-muted)]">
-                  Purok 1 Riverbank • Senior + Infant
+                  {criticalSub}
                 </div>
               </div>
             </button>
 
             <button
               type="button"
-              onClick={() => setSelectedCode('ALR-2026-0102')}
+              onClick={() => setSelectedCode(clusterCode)}
               className={`btn-tactile flex w-full items-start gap-2.5 rounded-[14px] p-2 text-left ${
-                selectedCode === 'ALR-2026-0102'
+                selectedCode === clusterCode
                   ? 'bg-[var(--color-warning-soft)]'
                   : ''
               }`}
@@ -139,10 +155,10 @@ export const ResponderMapPage: React.FC = () => {
               <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-[#d97706]" />
               <div>
                 <div className="font-display text-[13px] font-semibold text-[var(--color-text-primary)]">
-                  ALR-2026-0102 + 0103 • 50m Cluster
+                  {clusterTitle} • 50m Cluster
                 </div>
                 <div className="text-[11.5px] text-[var(--color-text-muted)]">
-                  Alley 3 • Waist-Deep Flood
+                  {clusterSub}
                 </div>
               </div>
             </button>
@@ -167,7 +183,7 @@ export const ResponderMapPage: React.FC = () => {
                       : 'Open'}
                 </div>
                 <div className="text-[11.5px] text-[var(--color-text-muted)] tabular-nums">
-                  {coveredCourt.occupancy} / {coveredCourt.capacity} ({coveredPct}%) via High Road
+                  {coveredCourt.occupancy} / {coveredCourt.capacity} ({coveredPct}%) via {primaryRoute?.shortName ?? barangay.primaryRouteName}
                 </div>
               </div>
             </div>
@@ -232,7 +248,7 @@ export const ResponderMapPage: React.FC = () => {
           </div>
 
           <span className="pr-4 text-[12px] font-semibold text-[var(--color-success)]">
-            Offline GeoJSON Synced
+            Map Saved for Offline
           </span>
         </div>
 
@@ -242,11 +258,11 @@ export const ResponderMapPage: React.FC = () => {
             <Suspense
               fallback={
                 <div className="flex h-full items-center justify-center bg-[var(--color-surface-subtle)] text-[13px] text-[var(--color-text-muted)]">
-                  Loading Barangay Riverside Staff Map…
+                  Loading {barangay.officialName} Staff Map…
                 </div>
               }
             >
-              <RiversideSafeMap
+              <BarangaySafeMap
                 shelters={shelters}
                 routes={safeRoutes}
                 incidents={activeIncidents}
@@ -271,25 +287,27 @@ export const ResponderMapPage: React.FC = () => {
 
               <div className="mt-4 space-y-3">
                 {[
-                  {
-                    code: 'ALR-2026-0101',
-                    title: 'ALR-2026-0101 • Critical',
-                    sub: 'Purok 1 • Senior + Infant • 18m',
+                  spotlight.critical && {
+                    code: spotlight.critical.trackingCode,
+                    title: `${spotlight.critical.trackingCode} • Critical`,
+                    sub: `${spotlight.critical.purok} • ${criticalSub.split(' • ')[1] ?? ''} • ${spotlight.critical.ageMinutes ?? 0}m`,
                     critical: true,
                   },
-                  {
-                    code: 'ALR-2026-0102',
-                    title: 'ALR-2026-0102 + 0103',
-                    sub: 'Alley 3 • 50m Duplicate Cluster',
+                  spotlight.cluster && {
+                    code: clusterCode,
+                    title: clusterTitle,
+                    sub: `${spotlight.cluster.landmark} • 50m Duplicate Cluster`,
                     critical: false,
                   },
-                  {
-                    code: 'ALR-2026-0104',
-                    title: 'ALR-2026-0104 • Dispatched',
-                    sub: 'Purok 3 • Team Bravo En Route',
+                  spotlight.dispatched && {
+                    code: spotlight.dispatched.trackingCode,
+                    title: `${spotlight.dispatched.trackingCode} • Dispatched`,
+                    sub: `${spotlight.dispatched.purok} • ${spotlight.dispatched.assignedTeam ?? 'Team'} En Route`,
                     critical: false,
                   },
-                ].map((item) => {
+                ]
+                  .filter((x): x is { code: string; title: string; sub: string; critical: boolean } => Boolean(x))
+                  .map((item) => {
                   const selected = selectedCode === item.code;
                   return (
                     <button
@@ -358,7 +376,7 @@ export const ResponderMapPage: React.FC = () => {
 
                 <div className="flex items-center justify-between gap-2 border-t border-[var(--color-border-subtle)] pt-4 tabular-nums">
                   <span className="font-medium text-[var(--color-text-primary)]">
-                    Covered Court • {coveredCourt.occupancy}/{coveredCourt.capacity}
+                    {coveredCourt.shortName} • {coveredCourt.occupancy}/{coveredCourt.capacity}
                   </span>
                   <span className="text-[12px] font-semibold text-[var(--color-success)]">
                     {coveredCourt.status === 'open' ? 'Open' : 'Nearly Full'} ({coveredPct}%)

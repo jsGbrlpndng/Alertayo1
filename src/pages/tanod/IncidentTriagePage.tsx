@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { ResponderShell } from '../../components/layout/ResponderShell';
 import { RESPONSE_TEAMS } from '../../data/seedData';
+import { getIncidentSpotlight } from '../../utils/incidentSpotlight';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 
 export const IncidentTriagePage: React.FC = () => {
@@ -33,11 +34,15 @@ export const IncidentTriagePage: React.FC = () => {
   const isTanodPortal =
     location.pathname.startsWith('/barangay') && staffUser?.role !== 'barangay_admin';
 
-  const targetCode = (id || 'ALR-2026-0102').toUpperCase();
+  const focusCode = getIncidentSpotlight(incidents).focus?.trackingCode ?? '';
+  const targetCode = (id || focusCode).toUpperCase();
   const incident =
     incidents.find((i) => i.trackingCode.toUpperCase() === targetCode) ??
-    incidents.find((i) => i.trackingCode === 'ALR-2026-0102') ??
+    incidents.find((i) => i.trackingCode === focusCode) ??
     incidents[0];
+  const duplicateChild = incidents.find(
+    (i) => i.trackingCode === incident.duplicateCandidateCode,
+  );
 
   const [selectedTeam, setSelectedTeam] = useState(
     incident.assignedTeam || 'Tanod Rescue Team Alpha (Boat Ready)',
@@ -131,7 +136,7 @@ export const IncidentTriagePage: React.FC = () => {
             >
               <div className="flex items-center justify-between">
                 <span className="font-display text-[15px] font-semibold text-[var(--color-text-primary)]">
-                  Field Photo Proof ({incident.photoSizeKb ?? 210} KB JPEG)
+                  Photo from Resident
                 </span>
                 <button
                   type="button"
@@ -155,7 +160,7 @@ export const IncidentTriagePage: React.FC = () => {
                       {incident.landmark} — {incident.purok}
                     </p>
                     <p className="mt-1 text-[11.5px] text-white/80">
-                      Auto-compressed JPEG ({incident.photoSizeKb ?? 210} KB ≤ 300 KB) • Staff-Only Evidence
+                      For staff only
                     </p>
                   </div>
                 )}
@@ -196,7 +201,7 @@ export const IncidentTriagePage: React.FC = () => {
                   </span>
                 </div>
                 <p className="mt-1 text-[11.5px] text-[var(--color-text-muted)]">
-                  {incident.duplicateCandidateCode} logged 12m ago. Merging syncs both codes.
+                  {incident.duplicateCandidateCode} was reported 12 minutes ago. Merging keeps both tracking codes updated.
                 </p>
                 <button
                   type="button"
@@ -208,7 +213,7 @@ export const IncidentTriagePage: React.FC = () => {
                   }
                   className="btn-tactile mt-3 flex h-[34px] items-center justify-center rounded-full bg-[#b45309] px-5 text-[11.5px] font-semibold text-white"
                 >
-                  Merge into Parent
+                  Merge into This Report
                 </button>
               </div>
             </m.section>
@@ -229,7 +234,7 @@ export const IncidentTriagePage: React.FC = () => {
             {incident.purok} • {incident.landmark} • {incident.householdMembers ?? 5} Members
           </p>
           <p className="mt-1 text-[12px] font-medium text-[#1d4ed8] tabular-nums dark:text-[#60a5fa]">
-            {incident.reporterPhone || 'No phone (Walk-In)'} (Staff-Only PII)
+            {incident.reporterPhone || 'No phone (Walk-In)'} (Staff only)
           </p>
 
           <div className="mt-4 grid grid-cols-2 gap-3">
@@ -246,7 +251,7 @@ export const IncidentTriagePage: React.FC = () => {
               className="btn-tactile flex h-[38px] items-center justify-center gap-1.5 rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] text-[12px] font-medium text-[var(--color-text-primary)]"
             >
               <Camera className="h-3.5 w-3.5" />
-              <span>Photo ({incident.photoSizeKb ?? 210} KB)</span>
+              <span>View Photo</span>
             </button>
           </div>
         </section>
@@ -365,10 +370,10 @@ export const IncidentTriagePage: React.FC = () => {
           </div>
 
           <p className="mt-4 text-[11px] leading-snug text-[var(--color-text-muted)]">
-            Audit:{' '}
+            Recent activity:{' '}
             {incidentAudits
               .slice(-3)
-              .map((a) => `${a.timestamp} ${a.action.replace(/_/g, ' ').toLowerCase()}`)
+              .map((a) => `${a.timestamp} — ${a.summary}`)
               .join(' • ')}
           </p>
         </section>
@@ -397,8 +402,8 @@ export const IncidentTriagePage: React.FC = () => {
             </p>
 
             <p className="mt-2 text-[13px] font-medium text-[#1d4ed8] tabular-nums dark:text-[#60a5fa]">
-              {incident.reporterPhone || 'No phone number'} &nbsp;(Staff-Only Unmasked PII •
-              Logged in RA 10173 Audit)
+              {incident.reporterPhone || 'No phone number'} &nbsp;(Visible to staff only •
+              Access is recorded for privacy)
             </p>
 
             <p className="mt-4 text-[13.5px] leading-relaxed text-[var(--color-text-primary)]">
@@ -419,20 +424,20 @@ export const IncidentTriagePage: React.FC = () => {
                 className="btn-tactile flex h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] px-4 text-[12px] font-medium text-[var(--color-text-primary)]"
               >
                 <Camera className="h-3.5 w-3.5 shrink-0" />
-                <span>Photo Proof ({incident.photoSizeKb ?? 210} KB)</span>
+                <span>View Photo</span>
               </button>
               <button
                 type="button"
                 onClick={() =>
                   pushToast({
                     tone: 'info',
-                    title: `Public View (${incident.trackingCode}): Zero PII`,
-                    subtitle: `Status: ${incident.status.toUpperCase()} • ${incident.purok} only (Name & Phone stripped).`,
+                    title: `What residents see for ${incident.trackingCode}`,
+                    subtitle: `Status: ${incident.status.toUpperCase()} • ${incident.purok} only — name and phone number are hidden.`,
                   })
                 }
                 className="btn-tactile ml-auto whitespace-nowrap text-[12px] font-semibold text-[#1d4ed8] hover:underline dark:text-[#60a5fa]"
               >
-                Verify Zero-PII Public Status
+                Check What Residents See
               </button>
             </div>
           </section>
@@ -456,8 +461,10 @@ export const IncidentTriagePage: React.FC = () => {
                     </span>
                   </div>
                   <p className="mt-2 text-[13px] leading-relaxed text-[var(--color-text-muted)]">
-                    {incident.duplicateCandidateCode} reported Flooding on Riverbank Alley 3.
-                    Merging hides queue clutter while keeping both resident Tracking Codes live.
+                    {incident.duplicateCandidateCode} reported{' '}
+                    {duplicateChild?.categoryLabel ?? incident.categoryLabel} at{' '}
+                    {duplicateChild?.landmark ?? incident.landmark}.
+                    Merging combines both reports into one, and both residents can still track their own code.
                   </p>
                   <button
                     type="button"
@@ -469,7 +476,7 @@ export const IncidentTriagePage: React.FC = () => {
                     }
                     className="btn-tactile mt-5 flex h-[40px] items-center justify-center rounded-full bg-[#b45309] px-6 text-[12px] font-semibold text-white hover:bg-[#92400e]"
                   >
-                    Merge {incident.duplicateCandidateCode} into Parent
+                    Merge {incident.duplicateCandidateCode} into This Report
                   </button>
                 </div>
               </m.section>
@@ -481,10 +488,10 @@ export const IncidentTriagePage: React.FC = () => {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-display text-[17px] font-semibold text-[var(--color-text-primary)]">
                 <Lock className="h-4 w-4 text-[var(--color-success)]" />
-                <span>Immutable RA 10173 Audit Trail</span>
+                <span>Activity History (RA 10173)</span>
               </div>
               <span className="rounded-full bg-[var(--color-surface-pill)] px-3 py-1 text-[11px] font-semibold text-[var(--color-text-muted)]">
-                Append-Only ({incidentAudits.length})
+                Cannot be edited ({incidentAudits.length})
               </span>
             </div>
 

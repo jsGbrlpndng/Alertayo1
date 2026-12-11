@@ -65,7 +65,7 @@ function getGuideForPath(pathname: string): GuideContent {
       titleEn: 'How to Track Your Help Request',
       titleFil: 'Paano Subaybayan ang Inyong Ulat',
       stepsEn: [
-        'Type your tracking code (like ALR-2026-0102) or tap one of the sample codes to see live responder progress.',
+        'Type your tracking code (like ALR-2026-0102) or tap one of the recent codes to see live responder progress.',
         'Watch the 4 steps turn green: Received → Verified → Responder On the Way → Resolved.',
         'Your name and phone number are NEVER shown here so your privacy stays 100% protected.',
       ],
@@ -81,7 +81,7 @@ function getGuideForPath(pathname: string): GuideContent {
       titleEn: 'Emergency Hotlines & Go-Bag',
       titleFil: 'Mga Hotline at Listahan ng Go-Bag',
       stepsEn: [
-        'Tap any green "Call" button to dial Barangay Riverside, San Pedro CDRRMO, or 911 immediately — works offline.',
+        'Tap any green "Call" button to dial your Barangay Desk, San Pedro CDRRMO, or 911 immediately — works offline.',
         'Check off items in your Go-Bag checklist — your checkmarks stay saved on your phone.',
         'Review the PAGASA Yellow, Orange, and Red rainfall guide so your family knows when to evacuate early.',
       ],
@@ -161,12 +161,12 @@ function getGuideForPath(pathname: string): GuideContent {
       titleEn: 'San Pedro CDRRMO City Operations Guide',
       titleFil: 'Gabay sa San Pedro CDRRMO Operations',
       stepsEn: [
-        'Use "City Hub" to monitor evacuees across all 27 barangays — tap "Brgy. Riverside (Live)" to inspect live shelter bars.',
+        'Use "City Hub" to monitor evacuees across all 27 barangays — tap a "(Live)" barangay such as Brgy. Cuyab or Brgy. Riverside to inspect live shelter bars.',
         'Use "Requests" to Approve → Dispatch → Mark Delivered for barangay supply requests (like water trucks).',
-        'Use "City Advisories" to broadcast citywide warnings, "SitRep Export" for privacy-safe CSV/PDF reports, and "Map" for the 27-barangay city overview.',
+        'Use "City Advisories" to broadcast citywide warnings, "SitRep Export" to download or print reports with personal details removed, and "Map" for the 27-barangay city overview.',
       ],
       stepsFil: [
-        'Sa "City Hub", makikita ang kabuuang bilang ng lumikas sa 27 barangay — pindutin ang "Brgy. Riverside (Live)" para makita ang bawat shelter.',
+        'Sa "City Hub", makikita ang kabuuang bilang ng lumikas sa 27 barangay — pindutin ang barangay na may "(Live)" gaya ng Brgy. Cuyab o Brgy. Riverside para makita ang bawat shelter.',
         'Sa "Requests", pindutin ang Aprubahan → Ipadala → Naihatid para sa mga hiling na tubig at pagkain ng barangay.',
         'Gamitin ang "Advisories" para sa abiso sa buong lungsod, "SitRep" para sa opisyal na ulat (walang personal na info), at "Mapa" para sa buong San Pedro.',
       ],

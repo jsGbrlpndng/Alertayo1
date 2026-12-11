@@ -77,6 +77,8 @@ const RouteFallback = (
 export const App: React.FC = () => {
   const hydrate = useAlertayoStore((s) => s.hydrate);
   const setOffline = useAlertayoStore((s) => s.setOffline);
+  /* Remount pages when the barangay changes so per-page form state resets. */
+  const activeBarangayId = useAlertayoStore((s) => s.activeBarangayId);
 
   useEffect(() => {
     void hydrate();
@@ -98,7 +100,7 @@ export const App: React.FC = () => {
       <MotionConfig reducedMotion="user">
         <BrowserRouter>
           <Suspense fallback={RouteFallback}>
-            <Routes>
+            <Routes key={activeBarangayId}>
               {/* Batch 1: Public Resident (Zero-Login Offline-First) */}
               <Route path="/" element={<PublicHomePage />} />
               <Route path="/map" element={<SafeMapPage />} />
