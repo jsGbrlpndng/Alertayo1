@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { AlertLevel, ThemeMode } from '../../types/domain';
+import { SAN_PEDRO_CITY_OUTLINES } from '../../data/barangays/cityOutlines';
 
 export interface CityMapBarangayNode {
   id: string;
@@ -9,7 +10,7 @@ export interface CityMapBarangayNode {
   corridor: string;
   lat: number;
   lng: number;
-  /** Barangay outline ([lat, lng] ring) when OpenStreetMap has one. */
+  /** Fallback outline ([lat, lng] ring) when the city outline set has none. */
   boundary?: [number, number][];
   alertLevel: AlertLevel | 'info';
   evacuees: number;
@@ -106,7 +107,7 @@ export const SanPedroCityMap: React.FC<SanPedroCityMapProps> = ({
     ).addTo(map);
   }, [theme]);
 
-  /* Render all barangays (outline or circle) + lakeshore watch line */
+  /* Render all barangay outlines + lakeshore watch line */
   useEffect(() => {
     const map = mapRef.current;
     const group = layerGroupRef.current;
@@ -140,9 +141,15 @@ export const SanPedroCityMap: React.FC<SanPedroCityMapProps> = ({
         fillColor: accent,
         fillOpacity: isSelected ? 0.42 : node.alertLevel === 'red' || node.alertLevel === 'orange' ? 0.3 : 0.18,
       };
+      /* Every part of the barangay's outline (some have more than one area). */
+      const parts =
+        SAN_PEDRO_CITY_OUTLINES[node.id] ?? (node.boundary && node.boundary.length > 2 ? [node.boundary] : []);
       const area =
-        node.boundary && node.boundary.length > 2
-          ? L.polygon(node.boundary, style)
+        parts.length > 0
+          ? L.polygon(
+              parts.map((ring) => [ring]),
+              style,
+            )
           : L.circle([node.lat, node.lng], { ...style, radius: 330 });
       area.bindTooltip(
         `<strong>${node.shortName}</strong> · ${node.alertLevel === 'normal' ? 'Normal' : node.alertLevel.toUpperCase()}<br/>${node.evacuees} / ${node.capacity} evacuees (${pct}%)`,
@@ -152,7 +159,7 @@ export const SanPedroCityMap: React.FC<SanPedroCityMapProps> = ({
       area.on('mouseover', () => area.setStyle({ fillOpacity: Math.min(0.55, (style.fillOpacity ?? 0.2) + 0.14) }));
       area.on('mouseout', () => area.setStyle({ fillOpacity: style.fillOpacity }));
       area.addTo(group);
-      if (node.boundary && node.boundary.length > 2) node.boundary.forEach((pt) => bounds.extend(pt));
+      if (parts.length > 0) parts.forEach((ring) => ring.forEach((pt) => bounds.extend(pt)));
       else bounds.extend([node.lat, node.lng]);
     });
 

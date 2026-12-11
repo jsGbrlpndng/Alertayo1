@@ -59,7 +59,7 @@ const QUEUE_STORE = 'offline_reports';
 const GOBAG_KEY = 'alertayo_gobag_v1';
 const PREFS_KEY = 'alertayo_prefs_v1';
 const STAFF_KEY = 'alertayo_staff_v3';
-const OPS_STATE_KEY = 'alertayo_ops_state_v9';
+const OPS_STATE_KEY = 'alertayo_ops_state_v10';
 const ACTIVE_BRGY_KEY = 'alertayo_active_barangay_v1';
 
 /** Initial demo offline queue (device-level, belongs to the default barangay). */

@@ -31,6 +31,12 @@ export interface GeneratedBarangaySpec {
   center: [number, number];
   bounds: [[number, number], [number, number]];
   boundary: [number, number][] | null;
+  /**
+   * Where the outline comes from: 'osm' when it matches an OpenStreetMap
+   * boundary relation, 'reference-map' when traced from the city's barangay
+   * map (approximate).
+   */
+  boundarySource?: 'osm' | 'reference-map';
   population: number;
   populationEstimated: boolean;
   setting: 'lakeshore' | 'river' | 'creek';
@@ -694,12 +700,17 @@ export function buildGeneratedProfile(spec: GeneratedBarangaySpec): BarangayProf
     offlineQueueSeed: [],
     dataNotes: {
       verified: [
-        boundary
-          ? `Barangay boundary and center from OpenStreetMap ${spec.osm.type} ${spec.osm.id}.`
-          : `Barangay center from OpenStreetMap node ${spec.osm.id} (no boundary mapped).`,
+        ...(spec.boundarySource === 'reference-map'
+          ? []
+          : [`Barangay boundary from OpenStreetMap ${spec.osm.type} ${spec.osm.id}.`]),
         ...spec.sites.filter((x) => x.osm).map((x) => `${x.name} location from OpenStreetMap ${x.osm}.`),
       ],
-      simulated: ['Zones, evacuees, incidents, relief stock and routes are generated for the demo.'],
+      simulated: [
+        ...(spec.boundarySource === 'reference-map'
+          ? ['Barangay outline traced from the San Pedro barangay map — approximate, not an official survey.']
+          : []),
+        'Zones, evacuees, incidents, relief stock and routes are generated for the demo.',
+      ],
       sources: [{ label: `OpenStreetMap ${spec.osm.type} ${spec.osm.id}`, url: osmUrl }],
     },
   };
