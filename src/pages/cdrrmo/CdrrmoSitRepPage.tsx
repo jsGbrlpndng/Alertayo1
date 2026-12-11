@@ -1,7 +1,6 @@
 import React from 'react';
 import { CheckCircle2, Download, FileSpreadsheet, Printer, ShieldCheck } from 'lucide-react';
 import { ResponderShell } from '../../components/layout/ResponderShell';
-import { CITY_BARANGAYS } from '../../data/seedData';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 import { useLiveBarangaySummaries } from '../../hooks/useActiveBarangay';
 import {
@@ -14,14 +13,8 @@ export const CdrrmoSitRepPage: React.FC = () => {
   const liveBarangays = useLiveBarangaySummaries();
 
   const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((acc, x) => acc + f(x), 0);
-  const totalCityEvacuees =
-    sum(liveBarangays, (b) => b.evacuees) + sum(CITY_BARANGAYS, (b) => b.evacuees);
-  const totalCityCap =
-    sum(liveBarangays, (b) => b.capacity) +
-    sum(
-      CITY_BARANGAYS.filter((b) => b.evacuees > 0),
-      (b) => b.capacity,
-    );
+  const totalCityEvacuees = sum(liveBarangays, (b) => b.evacuees);
+  const totalCityCap = sum(liveBarangays, (b) => b.capacity);
   const cityEvacPct = Math.round((totalCityEvacuees / Math.max(1, totalCityCap)) * 100);
 
   const activeIncidents = liveBarangays.flatMap((b) =>
@@ -29,15 +22,23 @@ export const CdrrmoSitRepPage: React.FC = () => {
   );
   const critCount =
     activeIncidents.filter((i) => i.urgency === 'high' && i.status !== 'resolved')
-      .length + 1;
+      .length;
   const highCount = activeIncidents.filter(
     (i) => i.urgency === 'moderate' && i.status !== 'resolved',
   ).length;
   const resolvedCount = activeIncidents.filter((i) => i.status === 'resolved').length;
 
   const openAugCount = augmentationRequests.filter((r) => r.status !== 'Delivered').length;
-  const closedRoads = sum(liveBarangays, (b) => b.impassableRoutes) + 2;
-  const openShelters = sum(liveBarangays, (b) => b.openShelters) + 3;
+  const closedRoads = sum(liveBarangays, (b) => b.impassableRoutes);
+  const openShelters = sum(liveBarangays, (b) => b.openShelters);
+  const LEVEL_RANK: Record<string, number> = { red: 0, orange: 1, yellow: 2, info: 3, normal: 4 };
+  const rankedBarangays = [...liveBarangays].sort((x, y) => {
+    if (x.profile.coverage === 'primary') return -1;
+    if (y.profile.coverage === 'primary') return 1;
+    return LEVEL_RANK[x.ops.advisory.level] - LEVEL_RANK[y.ops.advisory.level] || y.occupancyPct - x.occupancyPct;
+  });
+  const levelBorder = (lvl: string) =>
+    lvl === 'red' ? 'border-[#b91c1c]/70' : lvl === 'orange' ? 'border-[#b45309]/70' : 'border-[var(--color-border-subtle)]';
 
   const exportHistory = auditLogs
     .filter((entry) => entry.action === 'SITREP_EXPORTED')
@@ -49,7 +50,6 @@ export const CdrrmoSitRepPage: React.FC = () => {
       advisory,
       liveBarangays,
       augmentationRequests,
-      cityBarangays: CITY_BARANGAYS,
     });
     triggerSitRepCsvDownload(csv);
     recordSitRepExport('CSV');
@@ -169,31 +169,22 @@ export const CdrrmoSitRepPage: React.FC = () => {
             <h2 className="font-display text-[14.5px] font-semibold text-[var(--color-text-primary)]">
               Section 2 — Barangay Shelter &amp; Augmentation Summary
             </h2>
-            <div className="mt-3 space-y-2">
-              {liveBarangays.map((b) => (
+            <div className="mt-3 max-h-[560px] space-y-2 overflow-y-auto pr-1 print:max-h-none print:overflow-visible">
+              {rankedBarangays.map((b) => (
                 <div
                   key={b.profile.id}
-                  className="flex items-center justify-between gap-2 rounded-[14px] border border-[#b45309]/70 bg-[var(--color-surface-subtle)] px-4 py-3 text-[12.5px]"
+                  className={`flex items-center justify-between gap-2 rounded-[14px] border ${levelBorder(b.ops.advisory.level)} bg-[var(--color-surface-subtle)] px-4 py-3 text-[12.5px]`}
                 >
                   <span className="font-semibold text-[var(--color-text-primary)]">
-                    {b.profile.shortLabel} (Live{b.profile.coverage === 'primary' ? ' • Primary' : ''})
+                    {b.profile.shortLabel}
+                    {b.profile.coverage === 'primary' ? ' (Primary)' : ''}
+                    <span className="ml-1.5 text-[11px] font-medium uppercase text-[var(--color-text-muted)]">
+                      {b.ops.advisory.level === 'normal' ? 'Normal' : b.ops.advisory.level}
+                    </span>
                   </span>
                   <span className="font-medium text-[var(--color-text-secondary)] tabular-nums">
                     {b.evacuees} / {b.capacity} •{' '}
                     {b.waterCritical ? 'Water Critical' : 'Water Adequate'}
-                  </span>
-                </div>
-              ))}
-              {CITY_BARANGAYS.map((b) => (
-                <div
-                  key={b.id}
-                  className="flex items-center justify-between gap-2 rounded-[14px] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] px-4 py-3 text-[12.5px]"
-                >
-                  <span className="font-semibold text-[var(--color-text-primary)]">
-                    {b.name}
-                  </span>
-                  <span className="font-medium text-[var(--color-text-muted)] tabular-nums">
-                    {b.evacuees} / {b.capacity} • {b.escalationsLabel}
                   </span>
                 </div>
               ))}

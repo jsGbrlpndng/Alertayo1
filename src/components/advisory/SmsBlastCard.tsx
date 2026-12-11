@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { useAlertayoStore } from '../../store/useAlertayoStore';
 import { BARANGAY_PROFILES, purokShortName } from '../../data/barangays';
-import { CITY_OTHER_SMS_PRIORITY, CITY_OTHER_SMS_SUBSCRIBERS } from '../../data/seedData';
 import type { AlertLevel, BarangayProfile, Language } from '../../types/domain';
 
 interface SmsBlastCardProps {
@@ -105,27 +104,27 @@ function buildAudiences(
   isFil: boolean,
 ): Audience[] {
   if (scope === 'city') {
-    const live = BARANGAY_PROFILES.flatMap((p) => p.puroks);
-    const liveCount = sumBy(live, 'smsSubscribers');
-    const livePriority = sumBy(live, 'smsPriority');
+    const all = BARANGAY_PROFILES.flatMap((p) => p.puroks);
+    const lake = BARANGAY_PROFILES.filter((p) => /Laguna de Bay/i.test(p.corridor));
+    const lakePuroks = lake.flatMap((p) => p.puroks);
     return [
       {
         id: 'all',
         label: isFil ? 'Lahat ng 27 barangay' : 'All 27 barangays',
         detail: isFil ? 'Lahat ng nakarehistrong residente' : 'Every registered resident in San Pedro',
-        count: liveCount + CITY_OTHER_SMS_SUBSCRIBERS,
+        count: sumBy(all, 'smsSubscribers'),
       },
       {
         id: 'priority',
         label: isFil ? 'Priority na pamilya (27 brgy)' : 'Priority households (27 brgys)',
         detail: isFil ? 'May senior, PWD o sanggol' : 'Homes with seniors, PWDs or infants',
-        count: livePriority + CITY_OTHER_SMS_PRIORITY,
+        count: sumBy(all, 'smsPriority'),
       },
       {
-        id: 'live',
-        label: joinNames(BARANGAY_PROFILES.map((p) => p.shortLabel)),
-        detail: isFil ? 'Mga barangay na naka-ALERTAYO' : 'Barangays already on ALERTAYO',
-        count: liveCount,
+        id: 'lakeshore',
+        label: isFil ? `Mga barangay sa lawa (${lake.length})` : `Lakeshore barangays (${lake.length})`,
+        detail: joinNames(lake.map((p) => p.name)),
+        count: sumBy(lakePuroks, 'smsSubscribers'),
       },
     ];
   }

@@ -363,7 +363,7 @@ export const StaffLoginPage: React.FC = () => {
                 Alerto tayo. Aksyon tayo.
               </p>
               <p className="mt-1.5 max-w-[460px] text-[13.5px] font-medium leading-relaxed text-[#334155]">
-                Unified typhoon early-warning, incident triage, and evacuation coordination platform for {BARANGAY_PROFILES.map((p) => p.officialName).join(', ')} &amp; San Pedro City DRRMO.
+                Unified typhoon early-warning, incident triage, and evacuation coordination platform for all 27 barangays of San Pedro, Laguna &amp; the San Pedro City DRRMO.
               </p>
             </div>
           </section>
